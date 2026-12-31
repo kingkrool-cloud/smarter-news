@@ -1,0 +1,9 @@
+{
+  "name": "Smarter News",
+  "short_name": "Smarter News",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#F2F2F2"
+}
