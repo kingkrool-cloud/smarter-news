@@ -52,11 +52,15 @@ const FEED_URLS = [
   "https://natalie.mu/comic/feed/news",
   "https://natalie.mu/eiga/feed/news",
   "https://natalie.mu/music/feed/news",
-  "https://response.jp/rss/index.rdf"
+  "https://response.jp/rss/index.rdf",
+  // 政治・AIカテゴリの記事不足を防ぐための専門検索RSS（サーバー側から安定取得）
+  "https://news.google.com/rss/search?q=%E6%94%BF%E6%B2%BB+OR+%E5%9B%BD%E4%BC%9A+OR+%E5%86%85%E9%96%A3+OR+%E9%81%B8%E6%8C%99&hl=ja&gl=JP&ceid=JP:ja",
+  "https://news.google.com/rss/search?q=%E7%94%9F%E6%88%90AI+OR+ChatGPT+OR+Gemini+OR+Claude&hl=ja&gl=JP&ceid=JP:ja"
 ];
 
 function getSourceLabel(url) {
   const map = [
+    ["news.google.com", "Googleニュース"],
     ["bbci.co.uk", "BBC News 日本語"], ["cnn.co.jp", "CNN.co.jp"], ["j-cast.com", "J-CASTニュース"],
     ["netlab.xml", "ねとらぼ"], ["game.watch.impress", "GAME Watch"], ["automaton-media", "AUTOMATON"],
     ["forest.watch.impress", "窓の杜"], ["gourmet.watch.impress", "グルメ Watch"], ["travel.watch.impress", "トラベル Watch"],
@@ -88,6 +92,10 @@ function decodeEntities(str) {
     .trim();
 }
 
+function stripHtml(str) {
+  return decodeEntities(str).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
 function sanitizeHttpUrl(raw) {
   if (!raw) return null;
   try {
@@ -112,7 +120,12 @@ function parseSafeDate(rawStr) {
 function resolveRealPublisher(rawTitle, explicitSource, fallbackSource, feedUrl) {
   let cleanTitle = rawTitle.trim();
   let source = (explicitSource || "").trim();
-  const isAggregator = feedUrl.includes("yahoo.co.jp") || feedUrl.includes("hatena.ne.jp") || feedUrl.includes("livedoor.com");
+  const isAggregator =
+    feedUrl.includes("yahoo.co.jp") ||
+    feedUrl.includes("hatena.ne.jp") ||
+    feedUrl.includes("livedoor.com") ||
+    feedUrl.includes("news.google.com");
+
   if (!source && isAggregator) {
     const parenMatch = cleanTitle.match(/[（(]([^（）()]{2,20})[）)]\s*$/);
     if (parenMatch) {
@@ -154,6 +167,7 @@ function parseRssXml(xml, feedUrl) {
     const dateStr = extractTag(block, "pubDate|dc:date|date|updated|published");
     const explicitSource = extractTag(block, "source|news:source|dc:publisher");
     const descRaw = extractTag(block, "description|summary|content|content:encoded");
+    const descSnippet = stripHtml(descRaw).slice(0, 120);
 
     let imageUrl = null;
     const mediaMatch = block.match(/<(?:enclosure|media:thumbnail|media:content|thumbnail)[^>]+url=["']([^"']+)["']/i);
@@ -170,6 +184,7 @@ function parseRssXml(xml, feedUrl) {
     const resolved = resolveRealPublisher(rawTitle, explicitSource, fallbackSource, feedUrl);
     articles.push({
       title: resolved.title,
+      desc: descSnippet,
       link: safeLink,
       sourceName: resolved.sourceName,
       pubDateMillis: parseSafeDate(dateStr),
@@ -179,21 +194,27 @@ function parseRssXml(xml, feedUrl) {
   return articles;
 }
 
-async function fetchOne(url) {
-  try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; SmarterNewsBot/1.0)",
-        "Accept": "application/rss+xml, application/xml, text/xml, */*"
+async function fetchOneWithRetry(url, retries = 1) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(9000),
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; SmarterNewsBot/1.1)",
+          "Accept": "application/rss+xml, application/xml, text/xml, */*"
+        }
+      });
+      if (res.ok) {
+        const text = await res.text();
+        const parsed = parseRssXml(text, url);
+        if (parsed.length > 0) return parsed;
       }
-    });
-    if (!res.ok) return [];
-    const text = await res.text();
-    return parseRssXml(text, url);
-  } catch (_) {
-    return [];
+    } catch (_) {}
+    if (attempt < retries) {
+      await new Promise(r => setTimeout(r, 800));
+    }
   }
+  return [];
 }
 
 async function main() {
@@ -205,20 +226,22 @@ async function main() {
   } catch (_) {}
 
   const feeds = {};
+  const failedUrls = [];
   let successCount = 0;
 
-  // 8並列で高速取得
   const queue = [...FEED_URLS];
   const workers = Array.from({ length: 8 }, async () => {
     while (queue.length > 0) {
       const url = queue.shift();
-      const articles = await fetchOne(url);
+      const articles = await fetchOneWithRetry(url, 1);
       if (articles.length > 0) {
         feeds[url] = articles;
         successCount++;
-      } else if (prevFeeds[url]?.length > 0) {
-        // 一時失敗時は前回取得分を維持
-        feeds[url] = prevFeeds[url];
+      } else {
+        failedUrls.push(url);
+        if (prevFeeds[url]?.length > 0) {
+          feeds[url] = prevFeeds[url];
+        }
       }
     }
   });
@@ -228,11 +251,12 @@ async function main() {
     updatedAt: Date.now(),
     successCount,
     totalFeeds: FEED_URLS.length,
+    failedUrls,
     feeds
   };
 
   fs.writeFileSync("news.json", JSON.stringify(output), "utf8");
-  console.log(`Updated news.json: ${successCount}/${FEED_URLS.length} feeds fetched.`);
+  console.log(`Updated news.json: ${successCount}/${FEED_URLS.length} feeds fetched. Failed: ${failedUrls.length}`);
 }
 
 main();
