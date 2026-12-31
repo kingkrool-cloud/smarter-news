@@ -253,7 +253,7 @@
     .settings-container { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
     .settings-section { border-bottom: 1px solid var(--divider); padding-bottom: 18px; }
     .settings-section:last-child { border-bottom: none; }
-    .section-title { font-size: 17px; font-weight: 700; margin: 0 0 8px 0; }
+    .section-title { font-size: 17px; font-weight: 700; margin: 0 0 10px 0; }
     .section-desc { font-size: 12px; color: var(--text-secondary); margin: 0 0 10px 0; line-height: 1.45; }
 
     .setting-toggle-card {
@@ -281,11 +281,14 @@
       z-index: 50;
       touch-action: none;
     }
+    .hidden-cat-row {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      background: var(--bg); border-radius: 8px; border: 1px solid var(--divider);
+    }
     .drag-handle { color: var(--text-secondary); font-size: 18px; line-height: 1; padding: 4px 2px; cursor: grab; }
-    .cat-color-bar { width: 10px; height: 28px; border-radius: 4px; flex-shrink: 0; }
+    .cat-color-bar { width: 10px; height: 24px; border-radius: 4px; flex-shrink: 0; }
     .cat-info { flex: 1; min-width: 0; }
     .cat-title { font-size: 14px; font-weight: 700; }
-    .cat-sub { font-size: 11px; color: var(--text-secondary); }
 
     .switch { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
     .switch input { opacity: 0; width: 0; height: 0; }
@@ -300,7 +303,7 @@
     .switch input:checked + .slider { background: var(--accent); }
     .switch input:checked + .slider::before { transform: translateX(20px); }
 
-    /* 詳細設定アコーディオン */
+    /* アコーディオン（非表示タブ・詳細設定） */
     .accordion-header {
       width: 100%; display: flex; align-items: center; justify-content: space-between;
       padding: 14px; border-radius: 10px; background: var(--surface);
@@ -309,11 +312,12 @@
     }
     .accordion-body {
       display: none; flex-direction: column; gap: 18px;
-      margin-top: 14px; padding: 14px; border-radius: 10px;
+      margin-top: 10px; padding: 14px; border-radius: 10px;
       background: var(--surface); border: 1px solid var(--divider);
     }
     .accordion-body.open { display: flex; }
-    .sub-block-title { font-size: 14px; font-weight: 700; margin: 0 0 6px 0; }
+    .accordion-body.compact { gap: 8px; padding: 10px; }
+    .sub-block-title { font-size: 14px; font-weight: 700; margin: 0 0 8px 0; }
     .sub-block-divider { border-top: 1px solid var(--divider); padding-top: 14px; }
 
     .tag-box {
@@ -751,18 +755,7 @@
     let lastNewsJsonEtag = "";
     let lastNewsJsonLastModified = "";
     let lastSyncHadError = false;
-
-    let feedDiagnostics = {
-      source: "未取得",
-      freshSuccessCount: 0,
-      availableFeedCount: 0,
-      staleFeedCount: 0,
-      partialFeedCount: 0,
-      totalFeeds: 0,
-      failedUrls: [],
-      lastTabUniqueRawCount: 0,
-      lastTabShownCount: 0
-    };
+    let failedFeedUrls = [];
 
     function mergeArticles(newArticles, prevArticles, maxCount = MAX_ARTICLES_PER_FEED) {
       const byLink = new Map();
@@ -1119,7 +1112,6 @@
       return text.toLowerCase().includes(clean.toLowerCase());
     }
 
-    // 選択済みトピック・手動追加トピック・全カテゴリの概要文（desc）を分類に反映
     function isArticleRelevant(article, catId) {
       const title = article.title || "";
       if (!title) return false;
@@ -1133,24 +1125,21 @@
       if (excludeCrimeIds.has(catId) && CRIME_EXCLUSIONS.some(w => title.includes(w))) return false;
       if (catId === "builtin_money" && MONEY_EXCLUSIONS.some(w => title.includes(w))) return false;
 
-      // 1. 手動追加した興味トピック
       const customForCat = (appState.customTopics || []).filter(t => t.categoryId === catId);
       if (customForCat.some(t => containsKeywordSafely(combinedText, t.keyword))) return true;
 
-      // 2. オンボーディングで選んだ細かいトピック（英語学習・犬猫・ファッション等の取りこぼし防止）
       const selectedKeywordsForCat = (appState.selectedSubTopics || [])
         .map(label => TOPIC_LOOKUP.get(label))
         .filter(item => item && item.cat === catId)
         .flatMap(item => item.kw);
       if (selectedKeywordsForCat.some(kw => containsKeywordSafely(combinedText, kw))) return true;
 
-      // 3. カテゴリ標準キーワード（タイトル＋概要文）
       const terms = CATEGORY_KEYWORDS[catId] || [];
       return terms.some(t => containsKeywordSafely(combinedText, t));
     }
 
     // ==========================================
-    // 5. news.json（検証・統合・部分取得検出）＆全件フォールバック補完
+    // 5. news.json（検証・統合）＆全件フォールバック補完
     // ==========================================
     async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
       const ctrl = new AbortController();
@@ -1190,7 +1179,6 @@
           return { ok: false, unchanged: false, failedUrls: [] };
         }
 
-        // 先に内容の妥当性を検証（異常JSONでfeedCacheを汚染しない）
         const validEntries = [];
         let totalIncomingArticles = 0;
         for (const [url, list] of Object.entries(data.feeds)) {
@@ -1208,17 +1196,14 @@
         lastStaticUpdatedAt = data.updatedAt || Date.now();
         const failedSet = new Set(Array.isArray(data.failedUrls) ? data.failedUrls : []);
         const statusMap = data.feedStatus || {};
+        failedFeedUrls = Array.from(failedSet);
 
-        let partialCount = 0;
         for (const [url, list] of validEntries) {
           const st = statusMap[url];
           const prevEntry = feedCache.get(url);
           const prevArticles = prevEntry?.articles || [];
           const isStaleFallback = st ? Boolean(st.reusedPrev) : failedSet.has(url);
-
-          // 前回10件以上あったのに今回2件以下しか取れていない場合は部分取得として扱う
           const isPartial = !isStaleFallback && prevArticles.length >= 10 && list.length <= 2;
-          if (isPartial) partialCount++;
 
           const merged = mergeArticles(list, prevArticles, MAX_ARTICLES_PER_FEED);
           const entryTs = st?.lastSuccessAt
@@ -1237,14 +1222,6 @@
         invalidateArticleCache();
         scheduleFeedCacheSave();
 
-        feedDiagnostics.source = "news.json (GitHub Actions)";
-        feedDiagnostics.freshSuccessCount = data.freshSuccessCount ?? data.successCount ?? validEntries.length;
-        feedDiagnostics.availableFeedCount = data.availableFeedCount ?? validEntries.length;
-        feedDiagnostics.staleFeedCount = data.staleFeedCount ?? 0;
-        feedDiagnostics.partialFeedCount = partialCount;
-        feedDiagnostics.totalFeeds = data.totalFeeds ?? Object.keys(data.feeds).length;
-        feedDiagnostics.failedUrls = Array.from(failedSet);
-
         if (notifyIfNew && prevUpdatedAt > 0 && lastStaticUpdatedAt > prevUpdatedAt && lastStaticUpdatedAt > (appState.lastNotifiedUpdatedAt || 0)) {
           appState.lastNotifiedUpdatedAt = lastStaticUpdatedAt;
           saveState();
@@ -1252,7 +1229,7 @@
           const topHeadline = topArticles[0]?.title || "新しいニュースが届きました";
           sendLocalUpdateNotification("Smarter News 更新", topHeadline, topArticles[0]?.link || "./");
         }
-        return { ok: true, unchanged: false, failedUrls: Array.from(failedSet) };
+        return { ok: true, unchanged: false, failedUrls: failedFeedUrls };
       } catch (_) {
         return { ok: false, unchanged: false, failedUrls: [] };
       }
@@ -1388,18 +1365,11 @@
       return [];
     }
 
-    function getAllConfiguredUrls() {
-      return Array.from(new Set(
-        Object.values(FEED_CONFIG).flatMap(cfg => [...cfg.trusted, ...cfg.filtered])
-      ));
-    }
-
-    // 同一URLの重複実行を防止しつつ、取得結果を既存キャッシュとURL単位で統合
     async function fallbackProxyFetchAll(urls) {
       const uniqueUrls = Array.from(new Set(urls)).filter(u => !inFlightUrls.has(u));
       if (!uniqueUrls.length) return;
       const queue = [...uniqueUrls];
-      const failedNow = new Set(feedDiagnostics.failedUrls);
+      const failedNow = new Set(failedFeedUrls);
 
       const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
         while (queue.length > 0) {
@@ -1440,27 +1410,7 @@
       });
 
       await Promise.all(workers);
-
-      const allKnownUrls = getAllConfiguredUrls();
-      let freshCount = 0;
-      let staleCount = 0;
-      let partialCount = 0;
-      let availCount = 0;
-      for (const u of allKnownUrls) {
-        const entry = feedCache.get(u);
-        if (entry && entry.articles && entry.articles.length > 0) {
-          availCount++;
-          if (entry.isPartial) partialCount++;
-          if (entry.ok && !entry.lastFetchFailed) freshCount++;
-          else staleCount++;
-        }
-      }
-      feedDiagnostics.totalFeeds = allKnownUrls.length;
-      feedDiagnostics.freshSuccessCount = freshCount;
-      feedDiagnostics.staleFeedCount = staleCount;
-      feedDiagnostics.partialFeedCount = partialCount;
-      feedDiagnostics.availableFeedCount = availCount;
-      feedDiagnostics.failedUrls = Array.from(failedNow);
+      failedFeedUrls = Array.from(failedNow);
     }
 
     function getStaleOrMissingUrls(urls, forceAll = false) {
@@ -1593,22 +1543,16 @@
       if (categoryResultCache.has(cacheKey)) return categoryResultCache.get(cacheKey);
 
       const cfg = FEED_CONFIG[catId];
-      if (!cfg) return { uniqueRawLinks: new Set(), articles: [] };
+      if (!cfg) return [];
 
       const collected = [];
-      const uniqueRawLinks = new Set();
-
       for (const url of cfg.trusted) {
         const list = feedCache.get(url)?.articles || [];
-        list.forEach(a => {
-          uniqueRawLinks.add(a.link);
-          collected.push({ ...a, categoryId: catId });
-        });
+        list.forEach(a => collected.push({ ...a, categoryId: catId }));
       }
       for (const url of cfg.filtered) {
         const list = feedCache.get(url)?.articles || [];
         list.forEach(a => {
-          uniqueRawLinks.add(a.link);
           if (isArticleRelevant(a, catId)) collected.push({ ...a, categoryId: catId });
         });
       }
@@ -1619,26 +1563,20 @@
           if (!entry.articles) continue;
           entry.articles.forEach(a => {
             if (customForCat.some(t => containsKeywordSafely(`${a.title} ${a.desc || ""}`, t.keyword))) {
-              uniqueRawLinks.add(a.link);
               collected.push({ ...a, categoryId: catId });
             }
           });
         }
       }
 
-      const res = { uniqueRawLinks, articles: sortAndFilterArticles(collected, catId) };
+      const res = sortAndFilterArticles(collected, catId);
       categoryResultCache.set(cacheKey, res);
       return res;
     }
 
     function getArticlesFromCache(catId) {
       const topCacheKey = `view_${catId}@${dataVersion}`;
-      if (categoryResultCache.has(topCacheKey)) {
-        const cached = categoryResultCache.get(topCacheKey);
-        feedDiagnostics.lastTabUniqueRawCount = cached.rawCount;
-        feedDiagnostics.lastTabShownCount = cached.articles.length;
-        return cached.articles;
-      }
+      if (categoryResultCache.has(topCacheKey)) return categoryResultCache.get(topCacheKey);
 
       if (catId === "builtin_top") {
         const visible = appState.categories.filter(c => c.isVisible && c.id !== "builtin_top");
@@ -1647,14 +1585,11 @@
         const hasPositive = target.some(c => (scores[c.id] || 0) > 0);
         const sorted = [...target].sort((a, b) => (scores[b.id] || 0) - (scores[a.id] || 0));
 
-        const uniqueRawLinks = new Set();
         const combined = [];
         const overflow = [];
 
         sorted.forEach((cat, idx) => {
-          const res = getSingleCategoryCached(cat.id);
-          res.uniqueRawLinks.forEach(l => uniqueRawLinks.add(l));
-          const list = res.articles;
+          const list = getSingleCategoryCached(cat.id);
           const s = scores[cat.id] || 0;
           const take = !hasPositive ? (s < 0 ? 2 : 8) : (s < 0 ? 2 : idx === 0 ? 16 : idx === 1 ? 12 : idx === 2 ? 9 : 5);
           combined.push(...list.slice(0, take));
@@ -1666,19 +1601,13 @@
           filtered = sortAndFilterArticles([...combined, ...overflow], "builtin_top");
         }
 
-        const out = { rawCount: uniqueRawLinks.size, articles: filtered };
-        categoryResultCache.set(topCacheKey, out);
-        feedDiagnostics.lastTabUniqueRawCount = out.rawCount;
-        feedDiagnostics.lastTabShownCount = out.articles.length;
-        return out.articles;
+        categoryResultCache.set(topCacheKey, filtered);
+        return filtered;
       }
 
       const res = getSingleCategoryCached(catId);
-      const out = { rawCount: res.uniqueRawLinks.size, articles: res.articles };
-      categoryResultCache.set(topCacheKey, out);
-      feedDiagnostics.lastTabUniqueRawCount = out.rawCount;
-      feedDiagnostics.lastTabShownCount = out.articles.length;
-      return out.articles;
+      categoryResultCache.set(topCacheKey, res);
+      return res;
     }
 
     function formatTimeAgo(ms) {
@@ -1696,6 +1625,7 @@
     let renderedArticles = [];
     let isSyncing = false;
     let isDraggingCategory = false;
+    let hiddenTabsOpen = false;
     let advancedSettingsOpen = false;
     let darkTapCount = 0;
     let darkTapResetTimer = null;
@@ -1761,7 +1691,6 @@
         const res = await fetchStaticNewsJson(notifyIfNew, checkIfModified);
         if (!res.ok) {
           lastSyncHadError = true;
-          feedDiagnostics.source = "プロキシ補完（news.json取得失敗）";
           const tabUrls = currentTabId === SETTINGS_TAB.id ? getUrlsForCategory("builtin_top") : getUrlsForCategory(currentTabId);
           await fallbackProxyFetchAll(getStaleOrMissingUrls(tabUrls, isManual));
         } else if (!res.unchanged && currentTabId !== SETTINGS_TAB.id) {
@@ -1810,7 +1739,6 @@
       document.getElementById("tab-accent-line").style.backgroundColor = activeColor;
     }
 
-    // skipFetch=true のときは初期ロード時の二重取得を防ぐ
     function selectTab(tabId, { skipFetch = false } = {}) {
       currentTabId = tabId;
       renderTabs();
@@ -2331,7 +2259,7 @@
     }
 
     // ==========================================
-    // 10. カテゴリー長押しドラッグ（グローバルリスナー1回登録）
+    // 10. カテゴリー長押しドラッグ（表示中タブのみ並べ替え・非表示タブを保持）
     // ==========================================
     let dragState = { listEl: null, row: null, timer: null, startY: 0 };
 
@@ -2359,9 +2287,11 @@
         return;
       }
       dragState.row.classList.remove("dragging");
-      const newIds = Array.from(dragState.listEl.querySelectorAll(".cat-row")).map(r => r.dataset.catId);
+      const newVisibleIds = Array.from(dragState.listEl.querySelectorAll(".cat-row")).map(r => r.dataset.catId);
       const catMap = Object.fromEntries(appState.categories.map(c => [c.id, c]));
-      appState.categories = newIds.map(id => catMap[id]).filter(Boolean);
+      const visibleSet = new Set(newVisibleIds);
+      const hiddenCats = appState.categories.filter(c => !visibleSet.has(c.id));
+      appState.categories = [...newVisibleIds.map(id => catMap[id]).filter(Boolean), ...hiddenCats];
       dragState.row = null;
       isDraggingCategory = false;
       saveState();
@@ -2422,7 +2352,7 @@
     }
 
     // ==========================================
-    // 11. 設定タブ画面
+    // 11. 設定タブ画面（説明・カッコ書き削除／非表示タブをアコーディオン化）
     // ==========================================
     function renderSettings() {
       const root = document.getElementById("view-root");
@@ -2431,9 +2361,9 @@
       const isKinkuru = effectiveTheme === "KINKURU_GREEN";
 
       const notifStatus = !("Notification" in window)
-        ? "未対応（iPhoneはホーム画面に追加して開くと有効）"
-        : Notification.permission === "granted" ? "許可済み（起動中の新着更新を通知）"
-        : Notification.permission === "denied" ? "拒否中（iPhoneの設定から変更可能）"
+        ? "未対応"
+        : Notification.permission === "granted" ? "許可済み"
+        : Notification.permission === "denied" ? "拒否中"
         : "未設定";
 
       const profileSummary = [
@@ -2442,21 +2372,37 @@
       ].join(" ／ ");
 
       const catTitleMap = Object.fromEntries(appState.categories.map(c => [c.id, c.title]));
+      const visibleCats = appState.categories.filter(c => c.isVisible);
+      const hiddenCats = appState.categories.filter(c => !c.isVisible);
 
-      const catRowsHtml = appState.categories.map(cat => `
+      const visibleCatRowsHtml = visibleCats.map(cat => `
         <div class="cat-row" data-cat-id="${cat.id}">
           <span class="drag-handle" aria-hidden="true">☰</span>
           <div class="cat-color-bar" style="background:${cat.color};"></div>
           <div class="cat-info">
-            <div class="cat-title" style="color:${cat.isVisible ? "var(--text-primary)" : "var(--text-secondary)"};">${cat.title}</div>
-            <div class="cat-sub">${cat.isVisible ? "表示中（長押しで並べ替え）" : "非表示中"}</div>
+            <div class="cat-title">${cat.title}</div>
           </div>
           <label class="switch">
-            <input type="checkbox" data-toggle-cat="${cat.id}" ${cat.isVisible ? "checked" : ""} />
+            <input type="checkbox" data-toggle-cat="${cat.id}" checked />
             <span class="slider"></span>
           </label>
         </div>
       `).join("");
+
+      const hiddenCatRowsHtml = hiddenCats.length
+        ? hiddenCats.map(cat => `
+            <div class="hidden-cat-row">
+              <div class="cat-color-bar" style="background:${cat.color};"></div>
+              <div class="cat-info">
+                <div class="cat-title" style="color:var(--text-secondary);">${cat.title}</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" data-toggle-cat="${cat.id}" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          `).join("")
+        : `<span style="font-size:12px;color:var(--text-secondary);">非表示のタブはありません</span>`;
 
       const tabSelectOptions = appState.categories
         .filter(c => c.id !== "builtin_top")
@@ -2470,33 +2416,25 @@
 
       const priorityChips = [
         ...(appState.selectedSubTopics || []).map(t => `<div class="tag-chip like" data-rm-subtopic="${escapeHtml(t)}">${escapeHtml(t)} ✕</div>`),
-        ...(appState.customTopics || []).map((ct, idx) => `<div class="tag-chip like" data-rm-custom="${idx}">${escapeHtml(ct.keyword)}（${escapeHtml(catTitleMap[ct.categoryId] || "トップ")}） ✕</div>`)
+        ...(appState.customTopics || []).map((ct, idx) => `<div class="tag-chip like" data-rm-custom="${idx}">${escapeHtml(ct.keyword)}：${escapeHtml(catTitleMap[ct.categoryId] || "トップ")} ✕</div>`)
       ];
       const priorityTopicsHtml = priorityChips.length
         ? priorityChips.join("")
-        : `<span style="font-size:12px;color:var(--text-secondary);">現在登録されている優先表示トピックはありません。</span>`;
+        : `<span style="font-size:12px;color:var(--text-secondary);">なし</span>`;
 
       const blockedHtml = appState.blockedSources.length
         ? appState.blockedSources.map(s => `<div class="tag-chip" data-unblock="${escapeHtml(s)}">${escapeHtml(s)} ✕</div>`).join("")
-        : `<span style="font-size:12px;color:var(--text-secondary);">非表示メディアは登録されていません。</span>`;
+        : `<span style="font-size:12px;color:var(--text-secondary);">なし</span>`;
 
       const likedKeys = Object.keys(appState.likedKeywords);
       const likedHtml = likedKeys.length
         ? likedKeys.map(k => `<div class="tag-chip like" data-rm-like="${escapeHtml(k)}">${escapeHtml(k)} ✕</div>`).join("")
-        : `<span style="font-size:12px;color:var(--text-secondary);">現在登録されている用語はありません。</span>`;
+        : `<span style="font-size:12px;color:var(--text-secondary);">なし</span>`;
 
       const dislikedKeys = Object.keys(appState.dislikedKeywords);
       const dislikedHtml = dislikedKeys.length
         ? dislikedKeys.map(k => `<div class="tag-chip" data-rm-dislike="${escapeHtml(k)}">${escapeHtml(k)} ✕</div>`).join("")
-        : `<span style="font-size:12px;color:var(--text-secondary);">現在登録されている用語はありません。</span>`;
-
-      const diagText = [
-        `取得元：${feedDiagnostics.source}`,
-        `新規成功：${feedDiagnostics.freshSuccessCount} ／ 前回再利用：${feedDiagnostics.staleFeedCount} ／ 部分取得：${feedDiagnostics.partialFeedCount}`,
-        `利用可能：${feedDiagnostics.availableFeedCount} / ${feedDiagnostics.totalFeeds}（失敗：${feedDiagnostics.failedUrls.length}件）`,
-        `最終更新：${lastStaticUpdatedAt ? formatTimeAgo(lastStaticUpdatedAt) : "未更新"}`,
-        `直前タブの記事数：重複除外前ユニーク ${feedDiagnostics.lastTabUniqueRawCount}件 → 表示 ${feedDiagnostics.lastTabShownCount}件`
-      ].join("<br>");
+        : `<span style="font-size:12px;color:var(--text-secondary);">なし</span>`;
 
       root.innerHTML = `
         <div class="settings-container">
@@ -2523,33 +2461,37 @@
           <div class="settings-section">
             <h2 class="section-title">カテゴリー設定</h2>
             <div class="setting-toggle-card" style="margin-bottom:12px;">
-              <div>
-                <div style="font-size:14px;font-weight:700;">タブの端でループスワイプ</div>
-                <div style="font-size:11px;color:var(--text-secondary);">トップから右スワイプで設定タブへ移動します</div>
-              </div>
+              <div style="font-size:14px;font-weight:700;">タブの端でループスワイプ</div>
               <label class="switch">
                 <input type="checkbox" id="loop-swipe-toggle" ${appState.loopSwipeEnabled ? "checked" : ""} />
                 <span class="slider"></span>
               </label>
             </div>
-            <p class="section-desc">行を長押ししたまま上下にドラッグして順番を一気に入れ替えられます。</p>
             <div class="cat-list" id="draggable-cat-list">
-              ${catRowsHtml}
+              ${visibleCatRowsHtml}
+            </div>
+            <div style="margin-top:12px;">
+              <button type="button" class="accordion-header" id="hidden-tabs-toggle-btn">
+                <span>非表示タブ</span>
+                <span>${hiddenTabsOpen ? "▲ 閉じる" : "▼ 開く"}</span>
+              </button>
+              <div class="accordion-body compact ${hiddenTabsOpen ? "open" : ""}" id="hidden-tabs-body">
+                ${hiddenCatRowsHtml}
+              </div>
             </div>
           </div>
 
           <!-- 3. 興味のあるトピックの追加 -->
           <div class="settings-section">
             <h2 class="section-title">興味のあるトピックの追加</h2>
-            <p class="section-desc">キーワードと追加先のタブを選ぶと、そのタブで優先表示されます。</p>
             <div class="form-col">
-              <input class="text-input" id="custom-topic-input" type="text" placeholder="例：大谷翔平、NISA、ラーメン、Switch 2" />
+              <input class="text-input" id="custom-topic-input" type="text" placeholder="トピックを入力" />
               <select class="select-input" id="custom-topic-tab">${tabSelectOptions}</select>
               <button class="primary-btn" id="add-custom-topic-btn" style="width:100%;">トピックを追加</button>
             </div>
           </div>
 
-          <!-- 4. 詳細設定（プロフィール・通知設定を内包） -->
+          <!-- 4. 詳細設定 -->
           <div class="settings-section">
             <button type="button" class="accordion-header" id="advanced-toggle-btn">
               <span>詳細設定</span>
@@ -2558,20 +2500,19 @@
             <div class="accordion-body ${advancedSettingsOpen ? "open" : ""}" id="advanced-body">
               <div>
                 <h3 class="sub-block-title">優先表示トピック</h3>
-                <p class="section-desc">初期設定や手動追加で登録したトピックです。タップで解除できます。</p>
                 <div class="tag-box">${priorityTopicsHtml}</div>
               </div>
 
               <div>
-                <h3 class="sub-block-title">おすすめ学習データ（「トップ」用）</h3>
+                <h3 class="sub-block-title">おすすめ学習データ</h3>
                 <div class="score-box">${scoreRowsHtml}</div>
                 <button class="outline-btn" id="reset-scores-btn">おすすめ履歴をリセット</button>
               </div>
 
               <div>
-                <h3 class="sub-block-title">非表示メディア（読めない新聞など）</h3>
+                <h3 class="sub-block-title">非表示メディア</h3>
                 <div class="add-row" style="margin-bottom:8px;">
-                  <input class="text-input" id="block-src-input" type="text" placeholder="例：朝日新聞、毎日新聞" />
+                  <input class="text-input" id="block-src-input" type="text" placeholder="メディア名を入力" />
                   <button class="primary-btn" id="add-block-src-btn">追加</button>
                 </div>
                 <div class="tag-box">${blockedHtml}</div>
@@ -2579,26 +2520,21 @@
               </div>
 
               <div>
-                <h3 class="sub-block-title">興味があるトピック（記事長押し）</h3>
+                <h3 class="sub-block-title">興味があるトピック</h3>
                 <div class="tag-box">${likedHtml}</div>
                 ${likedKeys.length ? `<button class="outline-btn" id="clear-like-btn">すべてリセット</button>` : ""}
               </div>
 
               <div>
-                <h3 class="sub-block-title">興味がないトピック（表示抑制中）</h3>
+                <h3 class="sub-block-title">興味がないトピック</h3>
                 <div class="tag-box">${dislikedHtml}</div>
                 ${dislikedKeys.length ? `<button class="outline-btn" id="clear-dislike-btn">興味がない用語をリセット</button>` : ""}
-                ${appState.hiddenLinks.length ? `<button class="outline-btn" id="clear-hidden-links-btn">非表示にした個別記事（${appState.hiddenLinks.length}件）を復元</button>` : ""}
-              </div>
-
-              <div>
-                <h3 class="sub-block-title">ニュース取得状況（診断）</h3>
-                <p class="section-desc" style="margin:0;">${diagText}</p>
+                ${appState.hiddenLinks.length ? `<button class="outline-btn" id="clear-hidden-links-btn">非表示にした個別記事を復元</button>` : ""}
               </div>
 
               <div class="sub-block-divider">
                 <h3 class="sub-block-title">プロフィール・通知設定</h3>
-                <p class="section-desc">${profileSummary}<br>通知状態：${notifStatus}</p>
+                <p class="section-desc">${profileSummary}<br>通知：${notifStatus}</p>
                 <button class="outline-btn" id="req-notif-btn">通知許可をリクエスト／テスト通知</button>
                 <button class="danger-outline-btn" id="settings-reset-btn">設定リセット</button>
               </div>
@@ -2616,7 +2552,7 @@
         renderSettings();
       };
 
-      // ダークモード手動 ON/OFF（手動操作時は端末連動をオフ／10回押しでキンクルグリーン解放）
+      // ダークモード手動 ON/OFF（10回押しでキンクルグリーン解放）
       document.getElementById("dark-mode-toggle").onchange = (e) => {
         darkTapCount++;
         clearTimeout(darkTapResetTimer);
@@ -2635,14 +2571,20 @@
         saveState(); applyTheme(); renderTabs(); renderSettings();
       };
 
-      // タブ端ループスワイプ ON/OFF
+      // 左端ループスワイプ ON/OFF
       document.getElementById("loop-swipe-toggle").onchange = (e) => {
         appState.loopSwipeEnabled = e.target.checked;
         saveState();
       };
 
-      // カテゴリー長押しドラッグ
+      // 表示中カテゴリー長押しドラッグ
       attachCategoryDragToList(document.getElementById("draggable-cat-list"));
+
+      // 非表示タブアコーディオン
+      document.getElementById("hidden-tabs-toggle-btn").onclick = () => {
+        hiddenTabsOpen = !hiddenTabsOpen;
+        renderSettings();
+      };
 
       root.querySelectorAll("[data-toggle-cat]").forEach(chk => {
         chk.onchange = () => {
@@ -2660,7 +2602,7 @@
       document.getElementById("add-custom-topic-btn").onclick = () => {
         const kw = document.getElementById("custom-topic-input").value.trim();
         const tabId = document.getElementById("custom-topic-tab").value;
-        if (!kw) { showToast("トピックのキーワードを入力してください"); return; }
+        if (!kw) { showToast("トピックを入力してください"); return; }
         const exists = (appState.customTopics || []).some(t => t.keyword === kw && t.categoryId === tabId);
         if (!exists) {
           appState.customTopics = [...(appState.customTopics || []), { keyword: kw, categoryId: tabId }];
@@ -2721,7 +2663,6 @@
         appState.hiddenLinks = []; saveState(); renderSettings(); showToast("非表示にした記事を復元しました");
       });
 
-      // プロフィール・通知設定（詳細設定内・どちらも確認モーダルを挟む）
       document.getElementById("req-notif-btn").onclick = () => openConfirmNotificationDialog();
       document.getElementById("settings-reset-btn").onclick = () => openConfirmResetDialog();
     }
@@ -2775,13 +2716,10 @@
         const curIdx = tabs.findIndex(t => t.id === currentTabId);
         let nextIdx;
         if (dx < 0) {
-          if (curIdx === tabs.length - 1) {
-            if (!appState.loopSwipeEnabled) return;
-            nextIdx = 0;
-          } else {
-            nextIdx = curIdx + 1;
-          }
+          // 設定タブ（右端）から左スワイプで一番左のタブへループするのは常に有効
+          nextIdx = (curIdx + 1) % tabs.length;
         } else {
+          // 一番左のタブで右スワイプしたときのループのみスイッチで制御
           if (curIdx === 0) {
             if (!appState.loopSwipeEnabled) return;
             nextIdx = tabs.length - 1;
@@ -2806,7 +2744,6 @@
     if (!appState.onboardingDone) {
       startOnboardingFlow();
     } else {
-      // 初期化時は二重取得を防ぐため skipFetch: true にし、syncAllNews に一本化
       selectTab(currentTabId, { skipFetch: true });
       syncAllNews(false, false, false);
     }
