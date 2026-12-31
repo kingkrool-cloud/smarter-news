@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" id="meta-status-bar" />
   <meta name="apple-mobile-web-app-title" content="Smarter News" />
   <meta name="theme-color" content="#F2F2F2" id="meta-theme-color" />
+  <link rel="manifest" href="./manifest.json" />
   <title>Smarter News</title>
   <link rel="apple-touch-icon" id="dynamic-apple-icon" href="" />
   <style>
@@ -50,348 +51,226 @@
       --warn-text: #FFD54F;
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-    button, .tab-item, .topic-select-card, .theme-card, .tag-chip, .menu-item {
+    button, .tab-item, .pill-chip, .theme-card, .tag-chip, .menu-item {
       user-select: none;
       -webkit-user-select: none;
     }
 
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: var(--bg);
-      color: var(--text-primary);
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg); color: var(--text-primary);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
     }
 
     #app {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      height: 100%;
-      max-width: 600px;
-      margin: 0 auto;
-      background: var(--bg);
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      max-width: 600px; margin: 0 auto; background: var(--bg);
     }
 
     /* タブバー */
-    .header-wrapper {
-      background: var(--tab-bar-bg);
-      padding-top: var(--safe-top);
-      flex-shrink: 0;
-      z-index: 20;
-    }
-
+    .header-wrapper { background: var(--tab-bar-bg); padding-top: var(--safe-top); flex-shrink: 0; z-index: 20; }
     .tab-bar {
-      display: flex;
-      align-items: flex-end;
-      gap: 3px;
-      padding: 6px 4px 0 4px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
+      display: flex; align-items: flex-end; gap: 3px; padding: 6px 4px 0 4px;
+      overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
     }
     .tab-bar::-webkit-scrollbar { display: none; }
-
     .tab-item {
-      flex-shrink: 0;
-      height: 34px;
-      padding: 0 15px;
-      border-radius: 8px 8px 0 0;
-      color: #FFFFFF;
-      font-size: 13px;
-      font-weight: 700;
-      border: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
+      flex-shrink: 0; height: 34px; padding: 0 15px; border-radius: 8px 8px 0 0;
+      color: #FFFFFF; font-size: 13px; font-weight: 700; border: none;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
       transition: height 0.15s ease, font-size 0.15s ease;
     }
-    .tab-item.active {
-      height: 40px;
-      font-size: 15px;
-    }
+    .tab-item.active { height: 40px; font-size: 15px; }
+    .tab-accent-line { height: 4px; width: 100%; transition: background-color 0.2s ease; }
 
-    .tab-accent-line {
-      height: 4px;
-      width: 100%;
-      transition: background-color 0.2s ease;
-    }
-
-    /* メインコンテンツ領域 */
+    /* メイン領域 */
     .content-area {
-      position: relative;
-      flex: 1;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      padding-bottom: calc(24px + var(--safe-bottom));
-      background: var(--bg);
+      position: relative; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding-bottom: calc(24px + var(--safe-bottom)); background: var(--bg);
     }
 
     /* Pull to Refresh */
     .ptr-indicator {
-      position: sticky;
-      top: 0;
-      height: 0;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--surface);
-      color: var(--text-secondary);
-      font-size: 12px;
-      font-weight: 600;
-      transition: height 0.2s ease;
-      z-index: 10;
+      position: sticky; top: 0; height: 0; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--surface); color: var(--text-secondary);
+      font-size: 12px; font-weight: 600; transition: height 0.2s ease; z-index: 10;
     }
-    .ptr-indicator.visible {
-      height: 42px;
-      border-bottom: 1px solid var(--divider);
-    }
-
+    .ptr-indicator.visible { height: 42px; border-bottom: 1px solid var(--divider); }
     .spinner {
-      width: 16px;
-      height: 16px;
-      border: 2.5px solid var(--divider);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      margin-right: 8px;
+      width: 16px; height: 16px; border: 2.5px solid var(--divider);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.7s linear infinite; margin-right: 8px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .center-loader {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 80px 20px;
-      color: var(--text-secondary);
-      font-size: 13px;
-      gap: 12px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 80px 20px; color: var(--text-secondary); font-size: 13px; gap: 12px;
     }
-    .center-loader .spinner {
-      width: 30px;
-      height: 30px;
-      border-width: 3px;
-      margin: 0;
-    }
+    .center-loader .spinner { width: 30px; height: 30px; border-width: 3px; margin: 0; }
 
-    /* リストヘッダー・エラーバナー */
     .list-sub-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 14px;
-      border-bottom: 0.5px solid var(--divider);
-      font-size: 12px;
-      color: var(--text-secondary);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; border-bottom: 0.5px solid var(--divider);
+      font-size: 12px; color: var(--text-secondary);
     }
-    .header-status {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .header-status { display: flex; align-items: center; gap: 6px; }
     .bg-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--accent);
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
       animation: pulse 1.1s ease-in-out infinite;
     }
     @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 
     .refresh-btn {
-      background: none;
-      border: none;
-      color: var(--text-secondary);
-      font-size: 18px;
-      padding: 2px 6px;
-      cursor: pointer;
+      background: none; border: none; color: var(--text-secondary);
+      font-size: 18px; padding: 2px 6px; cursor: pointer;
     }
-    .refresh-btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-    }
+    .refresh-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
     .error-banner {
-      background: var(--warn-bg);
-      color: var(--warn-text);
-      font-size: 12px;
-      padding: 8px 14px;
-      border-bottom: 1px solid var(--divider);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      background: var(--warn-bg); color: var(--warn-text); font-size: 12px;
+      padding: 8px 14px; border-bottom: 1px solid var(--divider);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     .error-retry-btn {
-      background: none;
-      border: 1px solid currentColor;
-      color: inherit;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-      cursor: pointer;
-      flex-shrink: 0;
+      background: none; border: 1px solid currentColor; color: inherit;
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; cursor: pointer; flex-shrink: 0;
     }
 
     /* 記事カード */
     .article-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      padding: 12px 14px;
-      border-bottom: 0.8px solid var(--divider);
-      gap: 12px;
-      cursor: pointer;
-      position: relative;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 12px 14px; border-bottom: 0.8px solid var(--divider);
+      gap: 12px; cursor: pointer; position: relative;
     }
     .article-row:active { background: var(--surface); }
-
-    .article-text-col {
-      flex: 1;
-      min-width: 0;
-    }
-
+    .article-text-col { flex: 1; min-width: 0; }
     .article-title {
-      font-size: 16px;
-      font-weight: 700;
-      line-height: 1.38;
-      color: var(--text-primary);
-      display: -webkit-box;
-      -webkit-line-clamp: 3;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      margin: 0 0 8px 0;
+      font-size: 16px; font-weight: 700; line-height: 1.38; color: var(--text-primary);
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+      overflow: hidden; margin: 0 0 8px 0;
     }
     .article-row.read .article-title { opacity: 0.55; }
-
-    .article-meta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .article-meta {
-      font-size: 12px;
-      color: var(--text-secondary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
+    .article-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .article-meta { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .article-menu-btn {
-      background: none;
-      border: none;
-      color: var(--text-secondary);
-      font-size: 16px;
-      padding: 2px 6px;
-      line-height: 1;
-      cursor: pointer;
-      border-radius: 4px;
+      background: none; border: none; color: var(--text-secondary);
+      font-size: 16px; padding: 2px 6px; line-height: 1; cursor: pointer; border-radius: 4px;
     }
-
     .article-thumb {
-      width: 104px;
-      height: 72px;
-      border-radius: 6px;
-      object-fit: cover;
-      background: var(--surface);
-      flex-shrink: 0;
+      width: 104px; height: 72px; border-radius: 6px; object-fit: cover;
+      background: var(--surface); flex-shrink: 0;
     }
-
     .empty-state {
-      text-align: center;
-      padding: 48px 20px;
-      color: var(--text-secondary);
-      font-size: 13px;
-      line-height: 1.6;
+      text-align: center; padding: 48px 20px; color: var(--text-secondary);
+      font-size: 13px; line-height: 1.6;
     }
 
-    /* 初回オンボーディング */
-    .onboarding-overlay {
-      position: fixed;
-      inset: 0;
-      background: var(--bg);
-      z-index: 300;
-      display: none;
-      flex-direction: column;
-      padding: calc(24px + var(--safe-top)) 20px calc(20px + var(--safe-bottom)) 20px;
-      max-width: 600px;
-      margin: 0 auto;
+    /* ==========================================
+       オンボーディング（SmartNews風 ダークUI 3ステップ）
+       ========================================== */
+    .ob-overlay {
+      position: fixed; inset: 0; background: #000000; color: #FFFFFF;
+      z-index: 300; display: none; flex-direction: column;
+      max-width: 600px; margin: 0 auto;
+      padding: calc(14px + var(--safe-top)) 20px calc(18px + var(--safe-bottom)) 20px;
     }
-    .onboarding-overlay.open { display: flex; }
+    .ob-overlay.open { display: flex; }
 
-    .onboarding-header { margin-bottom: 18px; }
-    .onboarding-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 12px;
-      background: var(--surface);
-      color: var(--accent);
-      margin-bottom: 10px;
+    .ob-topbar {
+      display: flex; justify-content: flex-end; align-items: center; min-height: 32px;
     }
-    .onboarding-title { font-size: 22px; font-weight: 800; margin: 0 0 8px 0; line-height: 1.35; }
-    .onboarding-sub { font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+    .ob-skip {
+      background: none; border: none; color: #B0B0B0; font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 6px;
+    }
+    .ob-rainbow {
+      height: 4px; border-radius: 2px; margin: 8px 0 22px 0;
+      background: linear-gradient(90deg, #00E5A0 0%, #00B0FF 35%, #D500F9 70%, #FF9100 100%);
+    }
+    .ob-graybar {
+      height: 4px; border-radius: 2px; margin: 8px 0 22px 0; background: #2C2C2E;
+    }
+    .ob-heading { font-size: 24px; font-weight: 800; line-height: 1.35; margin: 0 0 8px 0; }
+    .ob-sub { font-size: 13px; color: #8E8E93; margin: 0 0 20px 0; line-height: 1.5; }
 
-    .onboarding-grid {
-      flex: 1;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      align-content: start;
-      padding: 4px 0 16px 0;
+    /* Step 1: 通知許可カード */
+    .ob-notif-wrap {
+      flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    }
+    .ob-notif-card {
+      width: 100%; background: #1C1C1E; border: 1px solid #2C2C2E;
+      border-radius: 18px; padding: 24px 20px; text-align: left;
+    }
+    .ob-notif-preview {
+      background: #2C2C2E; border-radius: 14px; padding: 16px; margin-bottom: 20px; text-align: center;
+    }
+    .ob-notif-preview-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+    .ob-notif-preview-body { font-size: 12px; color: #AEAEB2; line-height: 1.5; }
+    .ob-notif-card-title { font-size: 18px; font-weight: 800; margin: 0 0 8px 0; }
+    .ob-notif-card-desc { font-size: 13px; color: #AEAEB2; margin: 0 0 18px 0; line-height: 1.5; }
+    .ob-blue-btn {
+      width: 100%; padding: 14px; border-radius: 10px; border: none;
+      background: #1B5E8A; color: #FFFFFF; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .ob-blue-btn:active { opacity: 0.85; }
+
+    /* Step 2: 生まれ年・性別 */
+    .ob-profile-body { flex: 1; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; }
+    .ob-field-label { font-size: 16px; font-weight: 700; color: #AEAEB2; margin-bottom: 10px; }
+
+    .year-picker-wrap {
+      position: relative; height: 180px; overflow: hidden;
+    }
+    .year-picker-highlight {
+      position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+      height: 44px; background: #1C1C1E; border-radius: 12px; pointer-events: none;
+    }
+    .year-picker-list {
+      position: relative; height: 100%; overflow-y: auto;
+      scroll-snap-type: y mandatory; scrollbar-width: none;
+      padding: 68px 0; -webkit-overflow-scrolling: touch;
+    }
+    .year-picker-list::-webkit-scrollbar { display: none; }
+    .year-picker-item {
+      height: 44px; display: flex; align-items: center; justify-content: center;
+      font-size: 20px; color: #636366; scroll-snap-align: center; cursor: pointer;
+      transition: color 0.15s, font-size 0.15s;
+    }
+    .year-picker-item.active {
+      color: #FFFFFF; font-size: 24px; font-weight: 700;
     }
 
-    .topic-select-card {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 13px 12px;
-      border-radius: 12px;
-      background: var(--surface);
-      border: 2px solid var(--divider);
-      cursor: pointer;
-      transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+    .gender-row { display: flex; justify-content: center; gap: 12px; margin-top: 6px; }
+    .pill-chip {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 9px 18px; border-radius: 22px;
+      border: 1px solid #636366; background: transparent; color: #FFFFFF;
+      font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     }
-    .topic-select-card:active { transform: scale(0.97); }
-    .topic-select-card.selected { color: #FFFFFF; border-color: transparent; }
-    .topic-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
-    .topic-select-card.selected .topic-dot { background: #FFFFFF !important; }
-    .topic-select-label { font-size: 14px; font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .topic-check { font-size: 14px; font-weight: 800; opacity: 0; }
-    .topic-select-card.selected .topic-check { opacity: 1; }
+    .pill-chip.selected {
+      background: #FFFFFF; color: #000000; border-color: #FFFFFF; font-weight: 700;
+    }
 
-    .onboarding-footer {
-      padding-top: 12px;
-      border-top: 1px solid var(--divider);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+    /* Step 3: 細かいトピック選択 */
+    .ob-topics-scroll {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      display: flex; flex-direction: column; gap: 22px; padding-bottom: 16px;
     }
-    .onboarding-start-btn {
-      width: 100%; padding: 14px; border-radius: 12px; border: none;
-      background: var(--accent); color: #FFFFFF; font-size: 15px; font-weight: 700; cursor: pointer;
+    .topic-group-title { font-size: 14px; font-weight: 700; color: #8E8E93; margin: 0 0 10px 0; }
+    .topic-pill-wrap { display: flex; flex-wrap: wrap; gap: 9px; }
+    .topic-pill-wrap .pill-chip { padding: 8px 15px; font-size: 13.5px; }
+
+    .ob-footer { padding-top: 12px; border-top: 1px solid #1C1C1E; }
+    .ob-continue-btn {
+      width: 100%; padding: 15px; border-radius: 10px; border: none;
+      background: #FFFFFF; color: #000000; font-size: 15px; font-weight: 700; cursor: pointer;
     }
-    .onboarding-start-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .onboarding-skip-btn {
-      width: 100%; padding: 8px; background: none; border: none;
-      color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer;
+    .ob-continue-btn:disabled {
+      background: #2C2C2E; color: #8E8E93; cursor: not-allowed;
     }
 
     /* 設定画面 */
@@ -465,7 +344,6 @@
       border: 1px solid var(--divider); background: transparent;
       color: var(--accent); font-weight: 700; font-size: 13px; cursor: pointer;
     }
-
     .add-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .text-input {
       flex: 1; padding: 9px 12px; border-radius: 8px;
@@ -507,7 +385,6 @@
     .topic-chip.selected {
       background: var(--danger); border-color: var(--danger); color: #FFFFFF; font-weight: 700;
     }
-
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
     .toast {
@@ -536,19 +413,8 @@
     </main>
   </div>
 
-  <!-- 初回オンボーディング -->
-  <div class="onboarding-overlay" id="onboarding-overlay" role="dialog" aria-modal="true" aria-label="興味のあるトピック選択">
-    <div class="onboarding-header">
-      <span class="onboarding-badge">Smarter News</span>
-      <h1 class="onboarding-title">興味のあるトピックを<br>選んでください</h1>
-      <p class="onboarding-sub">選んだトピックだけを取得・表示するため、通信量も抑えられます（あとから設定でいつでも変更できます）。</p>
-    </div>
-    <div class="onboarding-grid" id="onboarding-grid"></div>
-    <div class="onboarding-footer">
-      <button class="onboarding-start-btn" id="onboarding-start-btn" disabled>選択したトピックではじめる</button>
-      <button class="onboarding-skip-btn" id="onboarding-skip-btn">すべてのトピックを表示してはじめる</button>
-    </div>
-  </div>
+  <!-- 3ステップ・オンボーディング -->
+  <div class="ob-overlay" id="ob-overlay" role="dialog" aria-modal="true"></div>
 
   <!-- 長押しメニューモーダル -->
   <div class="modal-backdrop" id="menu-modal" role="dialog" aria-modal="true">
@@ -560,8 +426,15 @@
 
   <script>
     // ==========================================
-    // 0. ホーム画面用アイコン（apple-touch-icon）を自動生成
+    // 0. Service Worker登録＆アイコン生成
     // ==========================================
+    let swRegistration = null;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").then(reg => {
+        swRegistration = reg;
+      }).catch(() => {});
+    }
+
     (function generateAppleTouchIcon() {
       try {
         const c = document.createElement("canvas");
@@ -594,7 +467,7 @@
     })();
 
     // ==========================================
-    // 1. データ定義・初期設定
+    // 1. カテゴリー＆細かいトピック定義（SmartNews風15グループ）
     // ==========================================
     const MAX_DISPLAY_ARTICLES = 60;
 
@@ -626,13 +499,186 @@
 
     const SETTINGS_TAB = { id: "builtin_settings", title: "設定", color: "#546E7A", isVisible: true, isSettings: true };
 
+    // 細かいトピック定義（表示名・紐づくメインタブ・優先ブースト語）
+    const DETAILED_TOPIC_GROUPS = [
+      {
+        group: "ニュース",
+        items: [
+          { label: "国内", cat: "builtin_domestic", kw: ["国内", "日本", "東京"] },
+          { label: "国際", cat: "builtin_world", kw: ["国際", "海外", "欧州"] },
+          { label: "アメリカ", cat: "builtin_world", kw: ["米国", "アメリカ", "トランプ"] },
+          { label: "政治", cat: "builtin_politics", kw: ["政治", "国会", "首相", "選挙"] },
+          { label: "経済", cat: "builtin_economy", kw: ["経済", "物価", "日銀", "円安"] },
+          { label: "地域", cat: "builtin_domestic", kw: ["自治体", "都道府県", "東京都"] }
+        ]
+      },
+      {
+        group: "お得情報",
+        items: [
+          { label: "お得・割引", cat: "builtin_money", kw: ["お得", "割引", "半額", "セール"] },
+          { label: "クーポン", cat: "builtin_money", kw: ["クーポン", "キャンペーン", "無料"] },
+          { label: "ポイント", cat: "builtin_money", kw: ["ポイント", "ポイ活", "Vポイント", "楽天ポイント"] },
+          { label: "dポイント", cat: "builtin_money", kw: ["dポイント", "ドコモ", "d払い"] },
+          { label: "PayPay", cat: "builtin_money", kw: ["PayPay", "キャッシュレス"] }
+        ]
+      },
+      {
+        group: "スポーツ",
+        items: [
+          { label: "スポーツ", cat: "builtin_sports", kw: ["スポーツ", "日本代表", "五輪"] },
+          { label: "欧州サッカー", cat: "builtin_sports", kw: ["プレミアリーグ", "欧州サッカー", "CL", "ラ・リーガ"] },
+          { label: "ゴルフ", cat: "builtin_sports", kw: ["ゴルフ", "PGA", "LPGA"] },
+          { label: "バレーボール", cat: "builtin_sports", kw: ["バレー", "バレーボール"] },
+          { label: "バスケ", cat: "builtin_sports", kw: ["バスケ", "NBA", "Bリーグ"] },
+          { label: "テニス", cat: "builtin_sports", kw: ["テニス", "全豪", "ウィンブルドン"] },
+          { label: "フィギュアスケート", cat: "builtin_sports", kw: ["フィギュア", "スケート"] },
+          { label: "相撲", cat: "builtin_sports", kw: ["大相撲", "力士", "横綱"] },
+          { label: "卓球", cat: "builtin_sports", kw: ["卓球"] },
+          { label: "ラグビー", cat: "builtin_sports", kw: ["ラグビー"] },
+          { label: "ボクシング", cat: "builtin_sports", kw: ["ボクシング", "井上尚弥"] }
+        ]
+      },
+      {
+        group: "野球",
+        items: [
+          { label: "野球", cat: "builtin_sports", kw: ["プロ野球", "MLB", "野球"] },
+          { label: "大谷翔平", cat: "builtin_sports", kw: ["大谷翔平", "ドジャース"] },
+          { label: "高校野球", cat: "builtin_sports", kw: ["高校野球", "甲子園"] },
+          { label: "読売ジャイアンツ", cat: "builtin_sports", kw: ["巨人", "ジャイアンツ"] },
+          { label: "阪神タイガース", cat: "builtin_sports", kw: ["阪神", "タイガース"] },
+          { label: "広島東洋カープ", cat: "builtin_sports", kw: ["広島", "カープ"] },
+          { label: "横浜DeNAベイスターズ", cat: "builtin_sports", kw: ["DeNA", "ベイスターズ"] },
+          { label: "東京ヤクルトスワローズ", cat: "builtin_sports", kw: ["ヤクルト", "スワローズ"] },
+          { label: "中日ドラゴンズ", cat: "builtin_sports", kw: ["中日", "ドラゴンズ"] },
+          { label: "福岡ソフトバンクホークス", cat: "builtin_sports", kw: ["ソフトバンク", "ホークス"] }
+        ]
+      },
+      {
+        group: "サッカー",
+        items: [
+          { label: "Jリーグ", cat: "builtin_sports", kw: ["Jリーグ", "J1"] },
+          { label: "FC東京", cat: "builtin_sports", kw: ["FC東京"] },
+          { label: "川崎フロンターレ", cat: "builtin_sports", kw: ["川崎フロンターレ", "川崎F"] },
+          { label: "浦和レッズ", cat: "builtin_sports", kw: ["浦和レッズ", "浦和"] },
+          { label: "横浜F・マリノス", cat: "builtin_sports", kw: ["マリノス"] },
+          { label: "ガンバ大阪", cat: "builtin_sports", kw: ["ガンバ大阪"] },
+          { label: "名古屋グランパス", cat: "builtin_sports", kw: ["名古屋グランパス"] }
+        ]
+      },
+      {
+        group: "エンタメ・音楽",
+        items: [
+          { label: "エンタメ", cat: "builtin_trending", kw: ["エンタメ", "話題", "SNS"] },
+          { label: "ゲーム", cat: "builtin_game", kw: ["ゲーム", "Switch", "PS5", "Steam", "任天堂"] },
+          { label: "アニメ", cat: "builtin_anime", kw: ["アニメ", "声優", "TVアニメ"] },
+          { label: "マンガ", cat: "builtin_anime", kw: ["漫画", "マンガ", "ジャンプ", "コミック"] },
+          { label: "映画", cat: "builtin_movie", kw: ["映画", "劇場版", "マーベル", "MCU"] },
+          { label: "テレビ・ドラマ", cat: "builtin_movie", kw: ["ドラマ", "テレビ", "Netflix", "Disney+"] },
+          { label: "J-POP", cat: "builtin_music", kw: ["新曲", "ライブ", "バンド", "アルバム"] },
+          { label: "K-POP", cat: "builtin_music", kw: ["K-POP", "TWICE", "BTS", "ITZY"] },
+          { label: "アイドル", cat: "builtin_music", kw: ["アイドル", "乃木坂46", "櫻坂46", "日向坂46"] }
+        ]
+      },
+      {
+        group: "投資・マネー",
+        items: [
+          { label: "株・投資", cat: "builtin_money", kw: ["株価", "日本株", "米国株", "株式投資"] },
+          { label: "NISA", cat: "builtin_money", kw: ["NISA", "新NISA", "投資信託", "S&P500", "オルカン"] },
+          { label: "株・投資初心者", cat: "builtin_money", kw: ["資産形成", "積立", "配当", "株主優待"] },
+          { label: "マーケット", cat: "builtin_money", kw: ["日経平均", "為替", "ナスダック", "ビットコイン"] },
+          { label: "クレジットカード", cat: "builtin_money", kw: ["クレジットカード", "クレカ", "還元率"] }
+        ]
+      },
+      {
+        group: "ビジネス・キャリア",
+        items: [
+          { label: "キャリア", cat: "builtin_economy", kw: ["キャリア", "転職", "年収", "リモートワーク"] },
+          { label: "就活", cat: "builtin_economy", kw: ["就活", "新卒", "採用"] },
+          { label: "英語学習", cat: "builtin_health", kw: ["英語", "TOEIC", "英会話"] },
+          { label: "銀行・金融", cat: "builtin_economy", kw: ["銀行", "金利", "決算", "企業"] },
+          { label: "モバイル・通信", cat: "builtin_tech", kw: ["スマホ", "ahamo", "携帯料金", "通信"] }
+        ]
+      },
+      {
+        group: "テクノロジー",
+        items: [
+          { label: "テクノロジー", cat: "builtin_tech", kw: ["テクノロジー", "IT", "半導体", "クラウド"] },
+          { label: "AI・生成AI", cat: "builtin_ai", kw: ["AI", "生成AI", "ChatGPT", "Gemini", "Claude"] },
+          { label: "サイエンス", cat: "builtin_tech", kw: ["科学", "宇宙", "量子", "研究"] },
+          { label: "ガジェット", cat: "builtin_tech", kw: ["ガジェット", "iPhone", "PC", "キーボード", "GPU"] },
+          { label: "アプリ・開発", cat: "builtin_tech", kw: ["アプリ", "プログラミング", "GitHub", "Windows"] }
+        ]
+      },
+      {
+        group: "グルメ・レシピ",
+        items: [
+          { label: "グルメ", cat: "builtin_gourmet", kw: ["グルメ", "外食", "新発売"] },
+          { label: "ラーメン", cat: "builtin_gourmet", kw: ["ラーメン", "麺"] },
+          { label: "ファストフード", cat: "builtin_gourmet", kw: ["マクドナルド", "バーガーキング", "ファストフード"] },
+          { label: "スイーツ", cat: "builtin_gourmet", kw: ["スイーツ", "アイス", "チョコレート"] },
+          { label: "カフェ・コーヒー", cat: "builtin_gourmet", kw: ["カフェ", "スタバ", "コーヒー"] },
+          { label: "コンビニ", cat: "builtin_gourmet", kw: ["コンビニ", "セブン", "ローソン", "ファミマ"] },
+          { label: "パン・テイクアウト", cat: "builtin_gourmet", kw: ["パン", "テイクアウト", "弁当"] }
+        ]
+      },
+      {
+        group: "暮らし",
+        items: [
+          { label: "防災", cat: "builtin_domestic", kw: ["防災", "地震", "台風", "避難"] },
+          { label: "住まい・物件", cat: "builtin_health", kw: ["賃貸", "引っ越し", "住宅", "インテリア"] },
+          { label: "家電", cat: "builtin_health", kw: ["家電", "洗濯機", "冷蔵庫", "スマートホーム"] },
+          { label: "収納・ライフハック", cat: "builtin_health", kw: ["収納", "掃除", "100均", "ライフハック"] },
+          { label: "子育て・教育", cat: "builtin_health", kw: ["子育て", "育児", "教育", "受験"] }
+        ]
+      },
+      {
+        group: "趣味・ライフスタイル",
+        items: [
+          { label: "自動車", cat: "builtin_car", kw: ["自動車", "新型車", "トヨタ", "ベンツ", "EV"] },
+          { label: "バイク", cat: "builtin_car", kw: ["バイク", "オートバイ"] },
+          { label: "おでかけ・トラベル", cat: "builtin_gourmet", kw: ["旅行", "トラベル", "おでかけ", "ホテル"] },
+          { label: "温泉・サウナ", cat: "builtin_gourmet", kw: ["温泉", "サウナ"] },
+          { label: "アウトドア・登山", cat: "builtin_gourmet", kw: ["キャンプ", "アウトドア", "登山", "釣り"] },
+          { label: "読書・アート", cat: "builtin_trending", kw: ["読書", "小説", "美術館", "歴史"] }
+        ]
+      },
+      {
+        group: "ファッション・美容",
+        items: [
+          { label: "ファッション", cat: "builtin_trending", kw: ["ファッション", "コーデ"] },
+          { label: "ユニクロ・GU", cat: "builtin_trending", kw: ["ユニクロ", "GU", "ジーユー"] },
+          { label: "メンズスタイル", cat: "builtin_trending", kw: ["メンズ", "スニーカー"] },
+          { label: "コスメ・スキンケア", cat: "builtin_health", kw: ["コスメ", "スキンケア", "美容"] }
+        ]
+      },
+      {
+        group: "ヘルスケア・運動",
+        items: [
+          { label: "ヘルスケア", cat: "builtin_health", kw: ["健康", "睡眠", "栄養", "ダイエット"] },
+          { label: "筋トレ・フィットネス", cat: "builtin_health", kw: ["筋トレ", "プロテイン", "フィットネス"] },
+          { label: "ランニング・ウォーキング", cat: "builtin_health", kw: ["ランニング", "ウォーキング", "ヨガ"] }
+        ]
+      },
+      {
+        group: "どうぶつ",
+        items: [
+          { label: "どうぶつ", cat: "builtin_trending", kw: ["動物", "動物園", "水族館"] },
+          { label: "犬／いぬ", cat: "builtin_trending", kw: ["犬", "ワンコ", "ドッグ"] },
+          { label: "猫／ねこ", cat: "builtin_trending", kw: ["猫", "ネコ", "ニャンコ"] }
+        ]
+      }
+    ];
+
+    const TOPIC_LOOKUP = new Map();
+    DETAILED_TOPIC_GROUPS.forEach(g => g.items.forEach(it => TOPIC_LOOKUP.set(it.label, it)));
+
     const DEFAULT_BLOCKED_SOURCES = [
       "NHK", "日本経済新聞", "日経", "NIKKEI", "NewsPicks",
       "ウォール・ストリート・ジャーナル", "WSJ", "朝日新聞デジタル", "毎日新聞", "読売新聞オンライン"
     ];
 
     // ==========================================
-    // 2. localStorage 永続化（設定＋記事キャッシュ）
+    // 2. localStorage 永続化
     // ==========================================
     const STORAGE_KEY = "smarter_news_pwa_state_v1";
     const CACHE_STORAGE_KEY = "smarter_news_pwa_feed_cache_v1";
@@ -640,6 +686,11 @@
     function loadState() {
       const defaults = {
         onboardingDone: false,
+        birthYear: null,
+        gender: null,
+        selectedSubTopics: [],
+        notificationsEnabled: false,
+        lastNotifiedUpdatedAt: 0,
         theme: "SMARTNEWS_LIGHT",
         categories: PRESET_CATEGORIES.map(c => ({ ...c })),
         blockedSources: [...DEFAULT_BLOCKED_SOURCES],
@@ -676,6 +727,8 @@
     }
 
     const feedCache = new Map();
+    let lastStaticUpdatedAt = 0;
+
     function loadFeedCacheFromStorage() {
       try {
         const raw = localStorage.getItem(CACHE_STORAGE_KEY);
@@ -683,7 +736,7 @@
         const obj = JSON.parse(raw);
         const now = Date.now();
         for (const [url, entry] of Object.entries(obj)) {
-          if (entry && Array.isArray(entry.articles) && (now - entry.ts) < 6 * 3600 * 1000) {
+          if (entry && Array.isArray(entry.articles) && (now - entry.ts) < 12 * 3600 * 1000) {
             feedCache.set(url, { ...entry, lastFetchFailed: false });
           }
         }
@@ -703,19 +756,51 @@
           }
           localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(obj));
         };
-        try {
-          saveWithLimit(20);
-        } catch (_) {
-          // 容量超過時は件数を絞って安全に再保存
-          try { saveWithLimit(8); } catch (_) {}
-        }
+        try { saveWithLimit(20); } catch (_) { try { saveWithLimit(8); } catch (_) {} }
       }, 600);
     }
 
     loadFeedCacheFromStorage();
 
     // ==========================================
-    // 3. URL安全性検証・配信元抽出・キーワード判定
+    // 3. 通知ヘルパー（iOSホーム画面PWA対応）
+    // ==========================================
+    async function requestNotificationPermission() {
+      if (!("Notification" in window)) {
+        showToast("このブラウザは通知機能に非対応です（ホーム画面追加からお試しください）");
+        return "unsupported";
+      }
+      try {
+        const result = await Notification.requestPermission();
+        appState.notificationsEnabled = (result === "granted");
+        saveState();
+        if (result === "granted") {
+          showToast("通知を許可しました");
+        }
+        return result;
+      } catch (_) {
+        return "denied";
+      }
+    }
+
+    async function sendLocalUpdateNotification(title, body, url = "./") {
+      if (!appState.notificationsEnabled) return;
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      try {
+        if (swRegistration && swRegistration.showNotification) {
+          await swRegistration.showNotification(title, {
+            body,
+            data: { url },
+            tag: "smarter-news-update"
+          });
+        } else {
+          new Notification(title, { body });
+        }
+      } catch (_) {}
+    }
+
+    // ==========================================
+    // 4. URL検証・キーワード判定・フィード定義
     // ==========================================
     function sanitizeHttpUrl(raw) {
       if (!raw || typeof raw !== "string") return null;
@@ -747,7 +832,7 @@
       builtin_economy: ["経済", "株価", "日経平均", "円安", "円高", "為替", "日銀", "金利", "GDP", "物価", "決算", "業績", "M&A", "上場", "インフレ", "金融政策", "賃上げ", "春闘", "倒産", "景気", "関税", "売上高", "営業利益"],
       builtin_tech: ["テクノロジー", "IT", "半導体", "クラウド", "サイバー", "量子", "ロボット", "スマホ", "スマートフォン", "iPhone", "Android", "Galaxy", "Windows", "Apple", "Google", "Microsoft", "Amazon", "Meta", "セキュリティ", "アプリ", "ソフトウェア", "ガジェット", "PC", "CPU", "GPU"],
       builtin_ai: ["AI", "人工知能", "生成AI", "ChatGPT", "OpenAI", "Gemini", "Claude", "Anthropic", "LLM", "Copilot", "Perplexity", "NVIDIA", "ディープラーニング", "機械学習", "大規模言語モデル", "AIエージェント"],
-      builtin_domestic: ["国内", "気象庁", "台風", "地震", "震度", "大雨", "警報", "新幹線", "JR", "東京都", "大阪府", "自治体", "文科省", "厚労省", "警察庁", "判決", "逮捕", "事故", "火災", "少子化"],
+      builtin_domestic: ["国内", "日本", "全国", "東京", "大阪", "京都", "北海道", "九州", "沖縄", "気象庁", "台風", "地震", "震度", "大雨", "警報", "新幹線", "JR", "自治体", "文科省", "厚労省", "警察", "裁判", "判決", "逮捕", "事故", "火災", "少子化", "物価高", "学校", "高校", "大学"],
       builtin_world: ["国際", "米国", "アメリカ", "トランプ", "ホワイトハウス", "中国", "北京", "韓国", "ソウル", "北朝鮮", "ミサイル", "欧州", "EU", "イギリス", "フランス", "ドイツ", "ロシア", "ウクライナ", "中東", "イスラエル", "国連", "大統領", "外交"],
       builtin_trending: ["話題", "トレンド", "SNS", "YouTube", "TikTok", "バズ", "ランキング", "炎上", "ネット上", "流行", "反響", "大ヒット", "完売"],
       builtin_game: ["ゲーム", "Nintendo", "任天堂", "Switch", "PS5", "PlayStation", "Steam", "Xbox", "eスポーツ", "RPG", "FPS", "モンハン", "ドラクエ", "ファイナルファンタジー", "ポケモン", "マリオ", "ゼルダ", "スマブラ", "マイクラ", "カプコン", "スクエニ"],
@@ -761,72 +846,6 @@
       builtin_health: ["健康", "筋トレ", "プロテイン", "睡眠", "不眠", "ダイエット", "栄養", "腸活", "ストレッチ", "ウォーキング", "ランニング", "メンタル", "ストレス", "スキンケア", "健康診断", "花粉症", "インフルエンザ", "ライフハック", "時短家電", "収納", "掃除"]
     };
 
-    function extractTerms(title) {
-      const set = new Set();
-      for (const m of title.matchAll(/[「『【（\[]([^」』】）\]]{2,15})[」』】）\]]/g)) {
-        const w = m[1].trim();
-        if (w.length >= 2 && w.length <= 15 && !STOP_WORDS.has(w)) set.add(w);
-      }
-      for (const m of title.matchAll(/[\u4E00-\u9FFF]{2,12}|[\u30A0-\u30FFー]{2,14}|[A-Za-z0-9＆&＋+]{2,15}/g)) {
-        const w = m[0].trim();
-        if (w.length >= 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)) set.add(w);
-      }
-      return Array.from(set).slice(0, 10);
-    }
-
-    function containsKeywordSafely(text, kw) {
-      const clean = kw.trim();
-      if (!clean) return false;
-      if (/^[A-Za-z0-9]+$/.test(clean)) {
-        const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
-      }
-      return text.toLowerCase().includes(clean.toLowerCase());
-    }
-
-    function isArticleRelevant(article, catId) {
-      const title = article.title || "";
-      if (!title) return false;
-      const excludeCrimeIds = new Set([
-        "builtin_ai", "builtin_tech", "builtin_game", "builtin_anime", "builtin_movie",
-        "builtin_sports", "builtin_music", "builtin_gourmet", "builtin_car", "builtin_money", "builtin_health"
-      ]);
-      if (excludeCrimeIds.has(catId) && CRIME_EXCLUSIONS.some(w => title.includes(w))) return false;
-      if (catId === "builtin_money" && MONEY_EXCLUSIONS.some(w => title.includes(w))) return false;
-      const terms = CATEGORY_KEYWORDS[catId] || [];
-      return terms.some(t => containsKeywordSafely(title, t));
-    }
-
-    // 集約RSS（Yahoo!ニュース・はてな等）の見出し・タグから実際の配信元を抽出
-    function resolveRealPublisher(rawTitle, explicitSource, fallbackSource, feedUrl) {
-      let cleanTitle = rawTitle.trim();
-      let source = (explicitSource || "").trim();
-
-      const isAggregator = feedUrl.includes("yahoo.co.jp") || feedUrl.includes("hatena.ne.jp") || feedUrl.includes("livedoor.com");
-      if (!source && isAggregator) {
-        // 末尾の「（〇〇新聞）」や「 - 〇〇」形式から配信元を抽出
-        const parenMatch = cleanTitle.match(/[（(]([^（）()]{2,20})[）)]\s*$/);
-        if (parenMatch) {
-          source = parenMatch[1].trim();
-          cleanTitle = cleanTitle.slice(0, parenMatch.index).trim();
-        } else {
-          const dashIdx = cleanTitle.lastIndexOf(" - ");
-          if (dashIdx > 6 && cleanTitle.length - dashIdx <= 28) {
-            source = cleanTitle.slice(dashIdx + 3).trim();
-            cleanTitle = cleanTitle.slice(0, dashIdx).trim();
-          }
-        }
-      }
-
-      return {
-        title: cleanTitle || rawTitle.trim(),
-        sourceName: source || fallbackSource
-      };
-    }
-
-    // ==========================================
-    // 4. RSS設定＆1経路基本＋失敗時フォールバック＋Abort制御
-    // ==========================================
     const FEED_CONFIG = {
       builtin_economy: {
         trusted: ["https://news.yahoo.co.jp/rss/topics/business.xml", "https://rss.itmedia.co.jp/rss/2.0/business.xml", "https://toyokeizai.net/list/feed/rss", "https://jp.investing.com/rss/news_95.rss"],
@@ -834,7 +853,7 @@
       },
       builtin_politics: {
         trusted: [],
-        filtered: ["https://news.yahoo.co.jp/rss/topics/domestic.xml", "https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml", "https://toyokeizai.net/list/feed/rss", "https://b.hatena.ne.jp/hotentry/social.rss"]
+        filtered: ["https://news.yahoo.co.jp/rss/topics/domestic.xml", "https://news.livedoor.com/topics/rss/dom.xml", "https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://www.j-cast.com/index.xml", "https://toyokeizai.net/list/feed/rss", "https://b.hatena.ne.jp/hotentry/social.rss"]
       },
       builtin_tech: {
         trusted: ["https://news.yahoo.co.jp/rss/topics/it.xml", "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "https://internet.watch.impress.co.jp/data/rss/1.0/iw/feed.rdf", "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf", "https://www.gizmodo.jp/index.xml", "https://ascii.jp/rss.xml"],
@@ -842,10 +861,10 @@
       },
       builtin_ai: {
         trusted: ["https://rss.itmedia.co.jp/rss/2.0/aiplus.xml"],
-        filtered: ["https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "https://www.gizmodo.jp/index.xml", "https://ascii.jp/rss.xml", "https://b.hatena.ne.jp/hotentry/it.rss", "https://gigazine.net/news/rss_2.0/", "https://news.yahoo.co.jp/rss/topics/it.xml"]
+        filtered: ["https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf", "https://www.gizmodo.jp/index.xml", "https://ascii.jp/rss.xml", "https://b.hatena.ne.jp/hotentry/it.rss", "https://gigazine.net/news/rss_2.0/", "https://news.yahoo.co.jp/rss/topics/it.xml"]
       },
       builtin_domestic: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/domestic.xml"],
+        trusted: ["https://news.yahoo.co.jp/rss/topics/domestic.xml", "https://news.livedoor.com/topics/rss/dom.xml"],
         filtered: ["https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml", "https://b.hatena.ne.jp/hotentry/social.rss"]
       },
       builtin_world: {
@@ -894,245 +913,135 @@
       }
     };
 
-    function getSourceLabel(url) {
-      const map = [
-        ["bbci.co.uk", "BBC News 日本語"], ["cnn.co.jp", "CNN.co.jp"], ["j-cast.com", "J-CASTニュース"],
-        ["netlab.xml", "ねとらぼ"], ["game.watch.impress", "GAME Watch"], ["automaton-media", "AUTOMATON"],
-        ["forest.watch.impress", "窓の杜"], ["gourmet.watch.impress", "グルメ Watch"], ["travel.watch.impress", "トラベル Watch"],
-        ["car.watch.impress", "Car Watch"], ["bg-mania.jp", "東京バーゲンマニア"], ["manetatsu.com", "マネーの達人"],
-        ["investing.com", "Investing.com"], ["zai.diamond.jp", "ザイFX！"], ["toyokeizai.net", "東洋経済オンライン"],
-        ["traicy.com", "TRAICY"], ["pc.watch.impress", "PC Watch"], ["internet.watch.impress", "INTERNET Watch"],
-        ["kaden.watch.impress", "家電 Watch"], ["watch.impress", "Impress Watch"], ["lifehacker.jp", "ライフハッカー"],
-        ["gizmodo.jp", "ギズモード"], ["ascii.jp", "ASCII.jp"], ["livedoor.com", "livedoor ニュース"],
-        ["4gamer.net", "4Gamer.net"], ["natalie.mu/comic", "コミックナタリー"], ["natalie.mu/eiga", "映画ナタリー"],
-        ["natalie.mu/music", "音楽ナタリー"], ["response.jp", "レスポンス"], ["aiplus", "ITmedia AI+"],
-        ["itmedia.co.jp/rss/2.0/business", "ITmedia ビジネス"], ["itmedia", "ITmedia NEWS"],
-        ["gigazine", "GIGAZINE"], ["hatena", "はてなニュース"], ["yahoo", "Yahoo!ニュース"]
-      ];
-      for (const [k, v] of map) if (url.includes(k)) return v;
-      return "ニュース";
+    function extractTerms(title) {
+      const set = new Set();
+      for (const m of title.matchAll(/[「『【（\[]([^」』】）\]]{2,15})[」』】）\]]/g)) {
+        const w = m[1].trim();
+        if (w.length >= 2 && w.length <= 15 && !STOP_WORDS.has(w)) set.add(w);
+      }
+      for (const m of title.matchAll(/[\u4E00-\u9FFF]{2,12}|[\u30A0-\u30FFー]{2,14}|[A-Za-z0-9＆&＋+]{2,15}/g)) {
+        const w = m[0].trim();
+        if (w.length >= 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)) set.add(w);
+      }
+      return Array.from(set).slice(0, 10);
     }
 
-    // url -> { promise, controller }
-    const inFlight = new Map();
-    const SUCCESS_TTL = 10 * 60 * 1000;
-    const FAIL_TTL = 60 * 1000;
-
-    async function fetchWithAbort(url, ms, parentSignal) {
-      const ctrl = new AbortController();
-      const onParentAbort = () => ctrl.abort();
-      if (parentSignal) {
-        if (parentSignal.aborted) { ctrl.abort(); throw new Error("aborted"); }
-        parentSignal.addEventListener("abort", onParentAbort, { once: true });
+    function containsKeywordSafely(text, kw) {
+      const clean = kw.trim();
+      if (!clean) return false;
+      if (/^[A-Za-z0-9]+$/.test(clean)) {
+        const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i").test(text);
       }
-      const timer = setTimeout(() => ctrl.abort(), ms);
+      return text.toLowerCase().includes(clean.toLowerCase());
+    }
+
+    function isArticleRelevant(article, catId) {
+      const title = article.title || "";
+      if (!title) return false;
+      const excludeCrimeIds = new Set([
+        "builtin_ai", "builtin_tech", "builtin_game", "builtin_anime", "builtin_movie",
+        "builtin_sports", "builtin_music", "builtin_gourmet", "builtin_car", "builtin_money", "builtin_health"
+      ]);
+      if (excludeCrimeIds.has(catId) && CRIME_EXCLUSIONS.some(w => title.includes(w))) return false;
+      if (catId === "builtin_money" && MONEY_EXCLUSIONS.some(w => title.includes(w))) return false;
+      const terms = CATEGORY_KEYWORDS[catId] || [];
+      return terms.some(t => containsKeywordSafely(title, t));
+    }
+
+    // ==========================================
+    // 5. GitHub Actions 生成 news.json の超高速取得（未生成時のみプロキシフォールバック）
+    // ==========================================
+    let usingStaticJson = false;
+
+    async function fetchStaticNewsJson(notifyIfNew = false) {
       try {
-        return await fetch(url, { signal: ctrl.signal });
-      } finally {
-        clearTimeout(timer);
-        if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
-      }
-    }
+        const res = await fetch(`./news.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data || !data.feeds || typeof data.feeds !== "object") return false;
 
-    function parseSafeDate(rawStr) {
-      const fallbackOld = Date.now() - 24 * 3600 * 1000;
-      if (!rawStr) return fallbackOld;
-      const cleaned = rawStr.trim();
-      let ms = Date.parse(cleaned);
-      if (isNaN(ms)) {
-        ms = Date.parse(cleaned.replace(" ", "T") + (cleaned.includes("+") || cleaned.endsWith("Z") ? "" : "+09:00"));
-      }
-      if (isNaN(ms)) return fallbackOld;
-      return Math.min(ms, Date.now());
-    }
+        const prevUpdatedAt = lastStaticUpdatedAt;
+        lastStaticUpdatedAt = data.updatedAt || Date.now();
+        usingStaticJson = true;
 
-    function parseXmlFeed(xmlText, feedUrl) {
-      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-      const items = Array.from(doc.querySelectorAll("item, entry"));
-      const fallbackSource = getSourceLabel(feedUrl);
-      const articles = [];
-
-      for (const node of items) {
-        const rawTitle = (node.querySelector("title")?.textContent || "").trim();
-        if (!rawTitle || rawTitle.includes("[PR]") || rawTitle.includes("【PR】") || rawTitle.startsWith("PR:")) continue;
-
-        let rawLink = "";
-        const linkEl = node.querySelector("link");
-        if (linkEl) rawLink = (linkEl.getAttribute("href") || linkEl.textContent || "").trim();
-        const safeLink = sanitizeHttpUrl(rawLink);
-        if (!safeLink) continue;
-
-        let dateStr = "";
-        let imageUrl = null;
-        let descRaw = "";
-        let explicitSource = "";
-
-        const children = node.getElementsByTagName("*");
-        for (const el of children) {
-          const tag = el.tagName.toLowerCase();
-          if (!dateStr && (tag === "pubdate" || tag === "dc:date" || tag === "date" || tag === "updated" || tag === "published")) {
-            dateStr = el.textContent?.trim() || "";
-          }
-          if (!descRaw && (tag === "description" || tag === "summary" || tag === "content" || tag === "content:encoded")) {
-            descRaw = el.textContent?.trim() || "";
-          }
-          if (!explicitSource && (tag === "source" || tag === "news:source" || tag === "dc:publisher")) {
-            explicitSource = el.textContent?.trim() || "";
-          }
-          if (!imageUrl) {
-            if ((tag === "enclosure" || tag.includes("thumbnail") || tag === "media:content") && el.getAttribute("url")) {
-              imageUrl = sanitizeHttpUrl(el.getAttribute("url"));
-            } else if (tag.includes("imageurl") && el.textContent) {
-              imageUrl = sanitizeHttpUrl(el.textContent.trim());
-            }
+        for (const [url, list] of Object.entries(data.feeds)) {
+          if (Array.isArray(list) && list.length > 0) {
+            feedCache.set(url, { ts: lastStaticUpdatedAt, articles: list, ok: true, lastFetchFailed: false });
           }
         }
-        if (!imageUrl && descRaw.includes("<img")) {
-          const m = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
-          if (m) imageUrl = sanitizeHttpUrl(m[1]);
+        scheduleFeedCacheSave();
+
+        // 起動中の定期チェックで新着更新を検知したら通知を送信
+        if (notifyIfNew && prevUpdatedAt > 0 && lastStaticUpdatedAt > prevUpdatedAt && lastStaticUpdatedAt > (appState.lastNotifiedUpdatedAt || 0)) {
+          appState.lastNotifiedUpdatedAt = lastStaticUpdatedAt;
+          saveState();
+          const topArticles = getArticlesFromCache("builtin_top");
+          const topHeadline = topArticles[0]?.title || "新しいニュースが届きました";
+          sendLocalUpdateNotification("Smarter News 更新", topHeadline, topArticles[0]?.link || "./");
         }
-
-        const resolved = resolveRealPublisher(rawTitle, explicitSource, fallbackSource, feedUrl);
-
-        articles.push({
-          title: resolved.title,
-          link: safeLink,
-          sourceName: resolved.sourceName,
-          pubDateMillis: parseSafeDate(dateStr),
-          imageUrl,
-          categoryId: ""
-        });
-      }
-      return articles;
-    }
-
-    // 基本は1経路（allorigins）を使用。失敗・0件時のみフォールバック（rss2json）し、余分な同時通信を防ぐ
-    async function fetchSingleFeed(feedUrl, signal) {
-      // 1次経路: allorigins
-      try {
-        const res = await fetchWithAbort(`https://api.allorigins.win/raw?url=${encodeURIComponent(feedUrl)}`, 3500, signal);
-        if (res.ok) {
-          const text = await res.text();
-          if (text.includes("<item") || text.includes("<entry")) {
-            const parsed = parseXmlFeed(text, feedUrl);
-            if (parsed.length > 0) return { ok: true, articles: parsed };
-          }
-        }
+        return true;
       } catch (_) {
-        if (signal?.aborted) return { ok: false, articles: [], aborted: true };
-      }
-
-      // 2次経路（フォールバック）: rss2json
-      try {
-        const res = await fetchWithAbort(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`, 3500, signal);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status === "ok" && Array.isArray(data.items)) {
-            const fallbackSource = getSourceLabel(feedUrl);
-            const articles = [];
-            for (const it of data.items) {
-              const rawTitle = (it.title || "").trim();
-              if (!rawTitle || rawTitle.includes("[PR]") || rawTitle.includes("【PR】") || rawTitle.startsWith("PR:")) continue;
-              const safeLink = sanitizeHttpUrl(it.link);
-              if (!safeLink) continue;
-
-              let img = sanitizeHttpUrl(it.thumbnail) || sanitizeHttpUrl(it.enclosure?.link);
-              if (!img && it.description) {
-                const m = it.description.match(/<img[^>]+src=["']([^"']+)["']/i);
-                if (m) img = sanitizeHttpUrl(m[1]);
-              }
-              const resolved = resolveRealPublisher(rawTitle, "", fallbackSource, feedUrl);
-              articles.push({
-                title: resolved.title,
-                link: safeLink,
-                sourceName: resolved.sourceName,
-                pubDateMillis: parseSafeDate(it.pubDate),
-                imageUrl: img,
-                categoryId: ""
-              });
-            }
-            if (articles.length > 0) return { ok: true, articles };
-          }
-        }
-      } catch (_) {
-        if (signal?.aborted) return { ok: false, articles: [], aborted: true };
-      }
-
-      return { ok: false, articles: [] };
-    }
-
-    async function getCachedOrFetch(url, forceRefresh) {
-      const now = Date.now();
-      if (!forceRefresh && feedCache.has(url)) {
-        const entry = feedCache.get(url);
-        const ttl = entry.ok ? SUCCESS_TTL : FAIL_TTL;
-        if (now - entry.ts < ttl) return entry;
-      }
-
-      if (inFlight.has(url)) {
-        if (forceRefresh) {
-          // 手動更新時は進行中の古い通信をキャンセルして確実に再取得
-          inFlight.get(url).controller.abort();
-          inFlight.delete(url);
-        } else {
-          return inFlight.get(url).promise;
-        }
-      }
-
-      const controller = new AbortController();
-      const promise = (async () => {
-        const res = await fetchSingleFeed(url, controller.signal);
-        if (res.aborted) {
-          return feedCache.get(url) || { ts: 0, articles: [], ok: false, lastFetchFailed: false };
-        }
-        if (res.ok && res.articles.length > 0) {
-          const entry = { ts: Date.now(), articles: res.articles, ok: true, lastFetchFailed: false };
-          feedCache.set(url, entry);
-          scheduleFeedCacheSave();
-          return entry;
-        } else {
-          // 既存の有効キャッシュがあれば維持しつつ「最新取得失敗」フラグを立てる
-          const prev = feedCache.get(url);
-          if (prev && prev.articles.length > 0) {
-            const updated = { ...prev, ts: Date.now(), lastFetchFailed: true };
-            feedCache.set(url, updated);
-            return updated;
-          }
-          const failEntry = { ts: Date.now(), articles: [], ok: false, lastFetchFailed: true };
-          feedCache.set(url, failEntry);
-          return failEntry;
-        }
-      })();
-
-      inFlight.set(url, { promise, controller });
-      try {
-        return await promise;
-      } finally {
-        if (inFlight.get(url)?.controller === controller) {
-          inFlight.delete(url);
-        }
+        return false;
       }
     }
 
-    async function runWithConcurrency(urls, forceRefresh, concurrency = 4, onEachDone = null) {
+    // フォールバック用（news.json がまだリポジトリに無い初回だけ動作）
+    async function fallbackProxyFetch(urls) {
+      const proxy = u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`;
       const queue = [...urls];
-      const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+      const workers = Array.from({ length: 4 }, async () => {
         while (queue.length > 0) {
           const url = queue.shift();
-          await getCachedOrFetch(url, forceRefresh);
-          if (onEachDone) onEachDone();
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3200);
+            const res = await fetch(proxy(url), { signal: ctrl.signal });
+            clearTimeout(timer);
+            if (!res.ok) continue;
+            const text = await res.text();
+            const doc = new DOMParser().parseFromString(text, "text/xml");
+            const items = Array.from(doc.querySelectorAll("item, entry"));
+            const parsed = [];
+            for (const n of items.slice(0, 20)) {
+              const title = (n.querySelector("title")?.textContent || "").trim();
+              const linkEl = n.querySelector("link");
+              const link = sanitizeHttpUrl(linkEl?.getAttribute("href") || linkEl?.textContent || "");
+              if (!title || !link || title.includes("[PR]") || title.includes("【PR】")) continue;
+              const dateText = n.querySelector("pubDate, updated, published")?.textContent || "";
+              const ms = Date.parse(dateText) || (Date.now() - 86400000);
+              parsed.push({ title, link, sourceName: "ニュース", pubDateMillis: Math.min(ms, Date.now()), imageUrl: null });
+            }
+            if (parsed.length > 0) {
+              feedCache.set(url, { ts: Date.now(), articles: parsed, ok: true, lastFetchFailed: false });
+              scheduleCurrentTabRender();
+            }
+          } catch (_) {}
         }
       });
       await Promise.all(workers);
     }
 
-    // 記事のフィルタリング・時間減衰ソート・高速メディア分散（splice不使用）
+    // ==========================================
+    // 6. 細かいトピック優先ブースト付きソート＆記事抽出
+    // ==========================================
+    function getSelectedSubTopicKeywords() {
+      const set = new Set();
+      (appState.selectedSubTopics || []).forEach(label => {
+        const item = TOPIC_LOOKUP.get(label);
+        if (item) item.kw.forEach(k => set.add(k));
+        else set.add(label);
+      });
+      return Array.from(set);
+    }
+
     function sortAndFilterArticles(articles) {
       const hidden = new Set(appState.hiddenLinks);
       const readSet = new Set(appState.readLinks);
       const blocked = appState.blockedSources.map(s => s.toLowerCase()).filter(Boolean);
       const liked = appState.likedKeywords;
       const disliked = appState.dislikedKeywords;
+      const subTopicKeywords = getSelectedSubTopicKeywords();
       const now = Date.now();
 
       const seenLink = new Set();
@@ -1145,7 +1054,7 @@
         seenTitle.add(a.title);
 
         const lowerTitle = a.title.toLowerCase();
-        const lowerSrc = a.sourceName.toLowerCase();
+        const lowerSrc = (a.sourceName || "").toLowerCase();
         const lowerLink = a.link.toLowerCase();
         if (blocked.some(b => lowerSrc.includes(b) || lowerLink.includes(b) || lowerTitle.includes(`（${b}）`) || lowerTitle.includes(`(${b})`))) {
           continue;
@@ -1161,45 +1070,45 @@
         for (const [k, w] of Object.entries(liked)) {
           if (lowerTitle.includes(k.toLowerCase())) rawBoost += w;
         }
+        // オンボーディングで選んだ細かいトピックに一致する記事を強く優先
+        for (const kw of subTopicKeywords) {
+          if (containsKeywordSafely(a.title, kw)) {
+            rawBoost += 4;
+            break;
+          }
+        }
 
         const ageHours = Math.max(0, now - a.pubDateMillis) / 3600000;
         const isRead = readSet.has(a.link);
-        const decay = 1.0 / (1.0 + Math.pow(ageHours / 6.0, 2));
-        const effBoost = isRead ? 0 : Math.min(rawBoost, 8) * decay;
+        const decay = 1.0 / (1.0 + Math.pow(ageHours / 8.0, 2));
+        const effBoost = isRead ? 0 : Math.min(rawBoost, 10) * decay;
         const readPenalty = isRead ? 6.0 : 0.0;
 
         scored.push({
           article: a,
-          score: -ageHours - readPenalty + (effBoost * 1.1) - (penalty * 3.0)
+          score: -ageHours - readPenalty + (effBoost * 1.15) - (penalty * 3.0)
         });
       }
 
       scored.sort((a, b) => b.score - a.score);
 
-      // spliceを使わず used フラグで同一媒体3連続のみ軽く回避し、最大60件に制限
       const result = [];
       const used = new Uint8Array(scored.length);
       let cursor = 0;
-
       while (result.length < MAX_DISPLAY_ARTICLES && cursor < scored.length) {
         while (cursor < scored.length && used[cursor]) cursor++;
         if (cursor >= scored.length) break;
-
         let pickIdx = cursor;
         const last1 = result[result.length - 1]?.sourceName;
         const last2 = result[result.length - 2]?.sourceName;
         if (last1 && last1 === last2 && scored[pickIdx].article.sourceName === last1) {
           for (let j = cursor + 1; j < Math.min(cursor + 8, scored.length); j++) {
-            if (!used[j] && scored[j].article.sourceName !== last1) {
-              pickIdx = j;
-              break;
-            }
+            if (!used[j] && scored[j].article.sourceName !== last1) { pickIdx = j; break; }
           }
         }
         used[pickIdx] = 1;
         result.push(scored[pickIdx].article);
       }
-
       return result;
     }
 
@@ -1211,25 +1120,6 @@
       }
       const cfg = FEED_CONFIG[catId];
       return cfg ? Array.from(new Set([...cfg.trusted, ...cfg.filtered])) : [];
-    }
-
-    // カテゴリーの取得エラー状況を判定
-    function getCategoryFetchHealth(catId) {
-      const urls = getUrlsForCategory(catId);
-      if (!urls.length) return { allFailed: false, partialFailed: false };
-      let attempted = 0;
-      let failed = 0;
-      for (const u of urls) {
-        const entry = feedCache.get(u);
-        if (entry) {
-          attempted++;
-          if (entry.lastFetchFailed || !entry.ok) failed++;
-        }
-      }
-      return {
-        allFailed: attempted > 0 && attempted === urls.length && failed === urls.length,
-        partialFailed: failed > 0 && failed >= Math.ceil(urls.length * 0.6)
-      };
     }
 
     function getSingleCategoryFromCache(catId) {
@@ -1259,7 +1149,7 @@
         const combined = [];
         sorted.forEach((cat, idx) => {
           const s = scores[cat.id] || 0;
-          const take = !hasPositive ? (s < 0 ? 1 : 5) : (s < 0 ? 1 : idx === 0 ? 12 : idx === 1 ? 8 : idx === 2 ? 6 : 3);
+          const take = !hasPositive ? (s < 0 ? 1 : 6) : (s < 0 ? 1 : idx === 0 ? 14 : idx === 1 ? 10 : idx === 2 ? 7 : 4);
           combined.push(...getSingleCategoryFromCache(cat.id).slice(0, take));
         });
         return sortAndFilterArticles(combined);
@@ -1276,12 +1166,11 @@
     }
 
     // ==========================================
-    // 5. 表示中カテゴリー限定のプリフェッチ＆UI制御
+    // 7. メイン読み込み・UI制御
     // ==========================================
     let currentTabId = getActiveTabs()[0].id;
     let renderedArticles = [];
-    let isBackgroundSyncing = false;
-    let isManualRefreshing = false;
+    let isSyncing = false;
     let renderThrottleTimer = null;
 
     function getActiveTabs() {
@@ -1309,27 +1198,25 @@
       renderThrottleTimer = setTimeout(() => {
         renderThrottleTimer = null;
         if (currentTabId !== SETTINGS_TAB.id) renderNewsList(true);
-      }, 250);
+      }, 200);
     }
 
-    // 表示中（isVisible）のカテゴリーだけを取得（非表示カテゴリーは通信しない）
-    async function prefetchVisibleCategories(forceRefresh = false) {
-      if (isBackgroundSyncing) return;
-      isBackgroundSyncing = true;
-      scheduleCurrentTabRender();
+    async function syncAllNews(isManual = false, notifyIfNew = false) {
+      if (isSyncing) return;
+      isSyncing = true;
+      if (isManual) showPtrIndicator(true);
+      renderNewsList(true);
 
       try {
-        const priorityUrls = getUrlsForCategory(currentTabId);
-        const visibleOtherUrls = appState.categories
-          .filter(c => c.isVisible && c.id !== "builtin_top" && c.id !== currentTabId)
-          .flatMap(c => getUrlsForCategory(c.id));
-        const orderedUniqueUrls = Array.from(new Set([...priorityUrls, ...visibleOtherUrls]));
-
-        await runWithConcurrency(orderedUniqueUrls, forceRefresh, 4, () => {
-          scheduleCurrentTabRender();
-        });
+        const ok = await fetchStaticNewsJson(notifyIfNew);
+        if (!ok) {
+          // news.json 未生成時のみ現在の表示カテゴリーをフォールバック取得
+          const urls = getUrlsForCategory(currentTabId);
+          await fallbackProxyFetch(urls);
+        }
       } finally {
-        isBackgroundSyncing = false;
+        isSyncing = false;
+        hidePtrIndicator();
         if (currentTabId !== SETTINGS_TAB.id) renderNewsList(true);
       }
     }
@@ -1376,32 +1263,8 @@
         return;
       }
 
+      // news.json 一括取得済みなのでタブ切替は完全0msで即表示
       renderNewsList(false);
-
-      // 設定で新しくONにした直後など、未取得URLがあれば裏で静かに取得
-      const urls = getUrlsForCategory(tabId);
-      const needsFetch = urls.some(u => !feedCache.has(u));
-      if (needsFetch) {
-        runWithConcurrency(urls, false, 4, () => scheduleCurrentTabRender())
-          .then(() => { if (currentTabId === tabId) renderNewsList(true); });
-      }
-    }
-
-    async function manualRefreshCurrentTab() {
-      if (isManualRefreshing || currentTabId === SETTINGS_TAB.id) return;
-      isManualRefreshing = true;
-      showPtrIndicator(true);
-      renderNewsList(true);
-      try {
-        const urls = getUrlsForCategory(currentTabId);
-        await runWithConcurrency(urls, true, 4, () => {
-          scheduleCurrentTabRender();
-        });
-      } finally {
-        isManualRefreshing = false;
-        hidePtrIndicator();
-        if (currentTabId !== SETTINGS_TAB.id) renderNewsList(true);
-      }
     }
 
     function renderNewsList(preserveScroll = false) {
@@ -1413,51 +1276,37 @@
       const root = document.getElementById("view-root");
       const articles = getArticlesFromCache(currentTabId);
       renderedArticles = articles;
-
       const readSet = new Set(appState.readLinks);
-      const health = getCategoryFetchHealth(currentTabId);
-      const busy = isBackgroundSyncing || isManualRefreshing;
 
-      if (articles.length === 0 && busy) {
+      if (articles.length === 0 && isSyncing) {
         root.innerHTML = `
           <div class="center-loader">
             <div class="spinner"></div>
-            <div>最新ニュースを取得中…</div>
+            <div>最新ニュースを読み込み中…</div>
           </div>`;
         return;
       }
 
+      const updatedText = lastStaticUpdatedAt
+        ? `更新 ${formatTimeAgo(lastStaticUpdatedAt)}`
+        : (tab.id === "builtin_top" ? "あなたへのおすすめ" : `${tab.title}の最新ニュース`);
+
       let html = `
         <div class="list-sub-header">
           <div class="header-status">
-            ${busy ? `<span class="bg-dot"></span>` : ""}
-            <span>${tab.id === "builtin_top" ? "あなたへのおすすめ" : `${tab.title}の最新ニュース`}</span>
+            ${isSyncing ? `<span class="bg-dot"></span>` : ""}
+            <span>${tab.id === "builtin_top" ? "あなたへのおすすめ" : `${tab.title}の最新ニュース`}${lastStaticUpdatedAt ? ` ・ ${updatedText}` : ""}</span>
           </div>
-          <button class="refresh-btn" id="manual-refresh-btn" title="更新" aria-label="ニュースを更新" ${isManualRefreshing ? "disabled" : ""}>↻</button>
+          <button class="refresh-btn" id="manual-refresh-btn" title="更新" aria-label="ニュースを更新" ${isSyncing ? "disabled" : ""}>↻</button>
         </div>
       `;
 
-      // 通信エラーと0件を明確に区別して表示
-      if (!busy && articles.length > 0 && health.partialFailed) {
-        html += `
-          <div class="error-banner">
-            <span>一部メディアの最新取得に失敗しました（前回キャッシュを表示中）</span>
-            <button class="error-retry-btn" data-action="retry">再試行</button>
-          </div>
-        `;
-      }
-
       if (articles.length === 0) {
-        if (health.allFailed) {
-          html += `
-            <div class="empty-state">
-              ニュースを取得できませんでした。<br>
-              通信環境または取得先の混雑を確認して再試行してください。<br><br>
-              <button class="primary-btn" data-action="retry">再読み込み</button>
-            </div>`;
-        } else {
-          html += `<div class="empty-state">現在「${tab.title}」に関連する新着ニュースはありません。<br>下に引っ張って再読み込みできます。</div>`;
-        }
+        html += `
+          <div class="empty-state">
+            現在「${tab.title}」に関連する新着ニュースはありません。<br>
+            下に引っ張って再読み込みできます。
+          </div>`;
       } else {
         articles.forEach((a, idx) => {
           const isRead = readSet.has(a.link);
@@ -1480,7 +1329,7 @@
       if (preserveScroll) contentArea.scrollTop = prevScroll;
     }
 
-    // 記事一覧のイベント委譲（再描画ごとのリスナー大量登録を廃止）
+    // 記事一覧のイベント委譲
     const viewRoot = document.getElementById("view-root");
     let pressTimer = null;
     let longPressedRow = false;
@@ -1503,12 +1352,10 @@
 
     viewRoot.addEventListener("click", (e) => {
       if (currentTabId === SETTINGS_TAB.id) return;
-
-      if (e.target.closest("#manual-refresh-btn") || e.target.closest('[data-action="retry"]')) {
-        manualRefreshCurrentTab();
+      if (e.target.closest("#manual-refresh-btn")) {
+        syncAllNews(true, false);
         return;
       }
-
       const menuBtn = e.target.closest('[data-action="menu"]');
       if (menuBtn) {
         e.stopPropagation();
@@ -1516,7 +1363,6 @@
         if (article) openArticleMenu(article);
         return;
       }
-
       const row = e.target.closest(".article-row");
       if (row) {
         if (longPressedRow) { longPressedRow = false; return; }
@@ -1541,156 +1387,256 @@
     }
 
     // ==========================================
-    // 6. 初回オンボーディング（興味のあるトピック選択）
+    // 8. 3ステップ・オンボーディング（通知許可 → 生まれ年/性別 → 細かいトピック選択）
     // ==========================================
-    function openOnboarding() {
-      const overlay = document.getElementById("onboarding-overlay");
-      const grid = document.getElementById("onboarding-grid");
-      const startBtn = document.getElementById("onboarding-start-btn");
-      const skipBtn = document.getElementById("onboarding-skip-btn");
-
-      const selectable = PRESET_CATEGORIES.filter(c => c.id !== "builtin_top");
-      const selectedIds = new Set();
-
-      function renderGrid() {
-        grid.innerHTML = selectable.map(cat => {
-          const isSel = selectedIds.has(cat.id);
-          return `
-            <div class="topic-select-card ${isSel ? "selected" : ""}"
-                 data-cat-id="${cat.id}"
-                 style="${isSel ? `background:${cat.color};` : ""}">
-              <span class="topic-dot" style="background:${cat.color};"></span>
-              <span class="topic-select-label">${cat.title}</span>
-              <span class="topic-check">✓</span>
-            </div>
-          `;
-        }).join("");
-
-        grid.querySelectorAll(".topic-select-card").forEach(card => {
-          card.onclick = () => {
-            const id = card.dataset.catId;
-            if (selectedIds.has(id)) selectedIds.delete(id);
-            else selectedIds.add(id);
-            startBtn.disabled = selectedIds.size === 0;
-            startBtn.textContent = selectedIds.size > 0
-              ? `${selectedIds.size}個のトピックではじめる`
-              : "選択したトピックではじめる";
-            renderGrid();
-          };
-        });
-      }
-
-      renderGrid();
+    function startOnboardingFlow() {
+      const overlay = document.getElementById("ob-overlay");
       overlay.classList.add("open");
 
-      startBtn.onclick = () => {
-        appState.categories = appState.categories.map(c => ({
-          ...c,
-          isVisible: c.id === "builtin_top" || selectedIds.has(c.id)
-        }));
-        selectedIds.forEach(id => {
-          appState.categoryScores[id] = Math.max(appState.categoryScores[id] || 0, 2);
-        });
-        appState.onboardingDone = true;
-        saveState();
-        overlay.classList.remove("open");
-        currentTabId = "builtin_top";
-        selectTab("builtin_top");
-        prefetchVisibleCategories(false);
-      };
+      let draftBirthYear = appState.birthYear || 2000;
+      let draftGender = appState.gender || null;
+      const draftTopics = new Set(appState.selectedSubTopics || []);
 
-      skipBtn.onclick = () => {
-        appState.categories = appState.categories.map(c => ({ ...c, isVisible: true }));
-        appState.onboardingDone = true;
-        saveState();
-        overlay.classList.remove("open");
-        currentTabId = "builtin_top";
-        selectTab("builtin_top");
-        prefetchVisibleCategories(false);
-      };
+      function renderStep1Notification() {
+        overlay.innerHTML = `
+          <div class="ob-topbar">
+            <button class="ob-skip" id="ob-skip-1">スキップ</button>
+          </div>
+          <div class="ob-notif-wrap">
+            <div class="ob-notif-card">
+              <div class="ob-notif-preview">
+                <div class="ob-notif-preview-title">“Smarter News”は通知を送信します。よろしいですか？</div>
+                <div class="ob-notif-preview-body">通知方法は、テキスト、サウンド、アイコンバッジが利用できる可能性があります。通知方法は“設定”で設定できます。</div>
+              </div>
+              <h2 class="ob-notif-card-title">通知を許可してください</h2>
+              <p class="ob-notif-card-desc">次の画面で許可を押すと、重要な速報やニュース更新を通知でお知らせします。</p>
+              <button class="ob-blue-btn" id="ob-notif-next">次へ</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("ob-skip-1").onclick = () => renderStep2Profile();
+        document.getElementById("ob-notif-next").onclick = async () => {
+          await requestNotificationPermission();
+          renderStep2Profile();
+        };
+      }
+
+      function renderStep2Profile() {
+        const currentYear = new Date().getFullYear();
+        const years = [];
+        for (let y = 1945; y <= currentYear - 10; y++) years.push(y);
+
+        overlay.innerHTML = `
+          <div class="ob-topbar">
+            <button class="ob-skip" id="ob-skip-2">スキップ</button>
+          </div>
+          <div class="ob-rainbow"></div>
+          <h1 class="ob-heading">あなたにピッタリな情報をお届けします</h1>
+          <div class="ob-profile-body">
+            <div>
+              <div class="ob-field-label">生まれ年</div>
+              <div class="year-picker-wrap">
+                <div class="year-picker-highlight"></div>
+                <div class="year-picker-list" id="year-picker-list">
+                  ${years.map(y => `<div class="year-picker-item ${y === draftBirthYear ? "active" : ""}" data-year="${y}">${y}</div>`).join("")}
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="ob-field-label">性別</div>
+              <div class="gender-row" id="gender-row">
+                ${["男性", "女性", "その他"].map(g => `<button type="button" class="pill-chip ${draftGender === g ? "selected" : ""}" data-gender="${g}">${g}</button>`).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="ob-footer">
+            <button class="ob-continue-btn" id="ob-profile-next">続ける</button>
+          </div>
+        `;
+
+        const listEl = document.getElementById("year-picker-list");
+        const initialIdx = years.indexOf(draftBirthYear);
+        if (initialIdx >= 0) {
+          requestAnimationFrame(() => { listEl.scrollTop = initialIdx * 44; });
+        }
+
+        let scrollTimer = null;
+        listEl.addEventListener("scroll", () => {
+          clearTimeout(scrollTimer);
+          scrollTimer = setTimeout(() => {
+            const idx = Math.max(0, Math.min(years.length - 1, Math.round(listEl.scrollTop / 44)));
+            draftBirthYear = years[idx];
+            listEl.querySelectorAll(".year-picker-item").forEach((el, i) => {
+              el.classList.toggle("active", i === idx);
+            });
+          }, 60);
+        }, { passive: true });
+
+        listEl.addEventListener("click", (e) => {
+          const item = e.target.closest(".year-picker-item");
+          if (!item) return;
+          const y = Number(item.dataset.year);
+          const idx = years.indexOf(y);
+          draftBirthYear = y;
+          listEl.scrollTo({ top: idx * 44, behavior: "smooth" });
+          listEl.querySelectorAll(".year-picker-item").forEach((el, i) => el.classList.toggle("active", i === idx));
+        });
+
+        document.getElementById("gender-row").addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-gender]");
+          if (!btn) return;
+          draftGender = btn.dataset.gender;
+          document.querySelectorAll("#gender-row .pill-chip").forEach(el => {
+            el.classList.toggle("selected", el.dataset.gender === draftGender);
+          });
+        });
+
+        document.getElementById("ob-skip-2").onclick = () => renderStep3Topics();
+        document.getElementById("ob-profile-next").onclick = () => {
+          appState.birthYear = draftBirthYear;
+          appState.gender = draftGender;
+          saveState();
+          renderStep3Topics();
+        };
+      }
+
+      function renderStep3Topics() {
+        const groupsHtml = DETAILED_TOPIC_GROUPS.map(g => `
+          <div>
+            <h3 class="topic-group-title">${g.group}</h3>
+            <div class="topic-pill-wrap">
+              ${g.items.map(it => `
+                <button type="button" class="pill-chip ${draftTopics.has(it.label) ? "selected" : ""}" data-topic="${escapeHtml(it.label)}">${escapeHtml(it.label)}</button>
+              `).join("")}
+            </div>
+          </div>
+        `).join("");
+
+        overlay.innerHTML = `
+          <div class="ob-topbar">
+            <button class="ob-skip" id="ob-skip-3">すべて表示</button>
+          </div>
+          <div class="ob-graybar"></div>
+          <h1 class="ob-heading">1つ以上のカテゴリを選んでください</h1>
+          <p class="ob-sub">あなたの好みに関連したニュースを優先表示します</p>
+          <div class="ob-topics-scroll" id="ob-topics-scroll">
+            ${groupsHtml}
+          </div>
+          <div class="ob-footer">
+            <button class="ob-continue-btn" id="ob-topics-done" ${draftTopics.size === 0 ? "disabled" : ""}>
+              ${draftTopics.size > 0 ? `続ける（${draftTopics.size}件選択中）` : "続ける"}
+            </button>
+          </div>
+        `;
+
+        const doneBtn = document.getElementById("ob-topics-done");
+        document.getElementById("ob-topics-scroll").addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-topic]");
+          if (!btn) return;
+          const label = btn.dataset.topic;
+          if (draftTopics.has(label)) {
+            draftTopics.delete(label);
+            btn.classList.remove("selected");
+          } else {
+            draftTopics.add(label);
+            btn.classList.add("selected");
+          }
+          doneBtn.disabled = draftTopics.size === 0;
+          doneBtn.textContent = draftTopics.size > 0 ? `続ける（${draftTopics.size}件選択中）` : "続ける";
+        });
+
+        document.getElementById("ob-skip-3").onclick = () => {
+          appState.categories = appState.categories.map(c => ({ ...c, isVisible: true }));
+          appState.onboardingDone = true;
+          saveState();
+          overlay.classList.remove("open");
+          currentTabId = "builtin_top";
+          selectTab("builtin_top");
+          syncAllNews(false, false);
+        };
+
+        doneBtn.onclick = () => {
+          const selectedList = Array.from(draftTopics);
+          appState.selectedSubTopics = selectedList;
+
+          // 選んだ細かいトピックに対応するメインカテゴリーを表示ON＆初期スコア加算
+          const enabledCatIds = new Set(["builtin_top"]);
+          selectedList.forEach(label => {
+            const info = TOPIC_LOOKUP.get(label);
+            if (info) {
+              enabledCatIds.add(info.cat);
+              appState.categoryScores[info.cat] = (appState.categoryScores[info.cat] || 0) + 3;
+            }
+          });
+
+          appState.categories = appState.categories.map(c => ({
+            ...c,
+            isVisible: enabledCatIds.has(c.id)
+          }));
+          appState.onboardingDone = true;
+          saveState();
+
+          overlay.classList.remove("open");
+          currentTabId = "builtin_top";
+          selectTab("builtin_top");
+          syncAllNews(false, false);
+        };
+      }
+
+      renderStep1Notification();
     }
 
     // ==========================================
-    // 7. クリップボード安全なコピー＆長押しメニュー
+    // 9. コピー＆長押しメニュー
     // ==========================================
     async function copyTextSafely(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        try {
-          await navigator.clipboard.writeText(text);
-          return true;
-        } catch (_) {}
+        try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
       }
       try {
         const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.focus(); ta.select();
         const ok = document.execCommand("copy");
         document.body.removeChild(ta);
         return ok;
-      } catch (_) {
-        return false;
-      }
+      } catch (_) { return false; }
     }
 
     const menuModal = document.getElementById("menu-modal");
     const menuSheet = document.getElementById("menu-sheet");
-
     menuModal.addEventListener("click", (e) => { if (e.target === menuModal) closeModal(); });
     function closeModal() { menuModal.classList.remove("open"); }
 
     function openArticleMenu(article) {
       menuSheet.innerHTML = `
         <div class="modal-title">${escapeHtml(article.title)}</div>
-        <div class="menu-item" id="act-share">
-          <span>📤</span><div><div class="menu-item-title">シェアする</div></div>
-        </div>
-        <div class="menu-item" id="act-copy">
-          <span>🔗</span><div><div class="menu-item-title">URLをコピー</div></div>
-        </div>
+        <div class="menu-item" id="act-share"><span>📤</span><div><div class="menu-item-title">シェアする</div></div></div>
+        <div class="menu-item" id="act-copy"><span>🔗</span><div><div class="menu-item-title">URLをコピー</div></div></div>
         <div class="menu-item" id="act-like">
           <span>❤️</span>
-          <div>
-            <div class="menu-item-title">興味がある</div>
-            <div class="menu-item-sub">このニュースのトピックを優先表示します</div>
-          </div>
+          <div><div class="menu-item-title">興味がある</div><div class="menu-item-sub">このニュースのトピックを優先表示します</div></div>
         </div>
         <div class="menu-item" id="act-dislike">
           <span>✖️</span>
-          <div>
-            <div class="menu-item-title">興味がない</div>
-            <div class="menu-item-sub">このニュースのトピックを表示しづらくします</div>
-          </div>
+          <div><div class="menu-item-title">興味がない</div><div class="menu-item-sub">このニュースのトピックを表示しづらくします</div></div>
         </div>
         <div class="menu-item" id="act-topic">
           <span>🗑️</span>
-          <div>
-            <div class="menu-item-title">このニュースの特定のトピックに興味がない</div>
-            <div class="menu-item-sub">記事内の用語を選んで表示しづらくします</div>
-          </div>
+          <div><div class="menu-item-title">このニュースの特定のトピックに興味がない</div><div class="menu-item-sub">記事内の用語を選んで表示しづらくします</div></div>
         </div>
         <div class="menu-item" id="act-block-src">
           <span>🚫</span>
-          <div>
-            <div class="menu-item-title" style="color:var(--danger);">「${escapeHtml(article.sourceName)}」を今後表示しない</div>
-            <div class="menu-item-sub">読めないサイトや不要な配信元を除外します</div>
-          </div>
+          <div><div class="menu-item-title" style="color:var(--danger);">「${escapeHtml(article.sourceName)}」を今後表示しない</div><div class="menu-item-sub">読めないサイトや不要な配信元を除外します</div></div>
         </div>
-        <div class="modal-actions">
-          <button class="outline-btn" style="margin:0;" id="act-close">閉じる</button>
-        </div>
+        <div class="modal-actions"><button class="outline-btn" style="margin:0;" id="act-close">閉じる</button></div>
       `;
       menuModal.classList.add("open");
 
       document.getElementById("act-close").onclick = closeModal;
       document.getElementById("act-share").onclick = async () => {
         closeModal();
-        if (navigator.share) {
-          try { await navigator.share({ title: article.title, url: article.link }); return; } catch (_) {}
-        }
+        if (navigator.share) { try { await navigator.share({ title: article.title, url: article.link }); return; } catch (_) {} }
         const ok = await copyTextSafely(`${article.title}\n${article.link}`);
         showToast(ok ? "共有用テキストをコピーしました" : "共有・コピーに失敗しました");
       };
@@ -1708,8 +1654,7 @@
           appState.likedKeywords[t] = (appState.likedKeywords[t] || 0) + 2;
           delete appState.dislikedKeywords[t];
         });
-        saveState();
-        renderNewsList(true);
+        saveState(); renderNewsList(true);
         showToast("このニュースのトピックを優先表示します");
       };
       document.getElementById("act-dislike").onclick = () => {
@@ -1722,19 +1667,15 @@
           delete appState.likedKeywords[t];
         });
         appState.hiddenLinks = [...appState.hiddenLinks, article.link].slice(-200);
-        saveState();
-        renderNewsList(true);
+        saveState(); renderNewsList(true);
         showToast("このニュースのトピックを表示しづらくしました");
       };
       document.getElementById("act-topic").onclick = () => openSpecificTopicModal(article);
       document.getElementById("act-block-src").onclick = () => {
         closeModal();
-        if (!appState.blockedSources.includes(article.sourceName)) {
-          appState.blockedSources.push(article.sourceName);
-        }
+        if (!appState.blockedSources.includes(article.sourceName)) appState.blockedSources.push(article.sourceName);
         appState.hiddenLinks = [...appState.hiddenLinks, article.link].slice(-200);
-        saveState();
-        renderNewsList(true);
+        saveState(); renderNewsList(true);
         showToast(`「${article.sourceName}」を今後表示しないようにしました`);
       };
     }
@@ -1753,7 +1694,6 @@
           <button class="primary-btn" style="background:var(--danger);" id="topic-ok" disabled>興味がない</button>
         </div>
       `;
-
       const okBtn = document.getElementById("topic-ok");
       menuSheet.querySelectorAll(".topic-chip").forEach(el => {
         el.onclick = () => {
@@ -1771,18 +1711,27 @@
           delete appState.likedKeywords[t];
         });
         appState.hiddenLinks = [...appState.hiddenLinks, article.link].slice(-200);
-        saveState();
-        renderNewsList(true);
+        saveState(); renderNewsList(true);
         showToast(`「${Array.from(selected).join("・")}」を表示しづらくしました`);
       };
     }
 
     // ==========================================
-    // 8. 設定タブ画面
+    // 10. 設定タブ画面
     // ==========================================
     function renderSettings() {
       const root = document.getElementById("view-root");
       const themeTitle = appState.theme === "KINKURU_GREEN" ? "テーマカラー設定 🐊" : "テーマカラー設定";
+      const notifStatus = !("Notification" in window)
+        ? "未対応（iPhoneはホーム画面に追加して開くと有効）"
+        : Notification.permission === "granted" ? "許可済み（起動中の新着更新を通知）"
+        : Notification.permission === "denied" ? "拒否中（iPhoneの設定から変更可能）"
+        : "未設定";
+
+      const profileSummary = [
+        appState.birthYear ? `${appState.birthYear}年生まれ` : "生まれ年：未設定",
+        appState.gender ? `性別：${appState.gender}` : "性別：未設定"
+      ].join(" ／ ");
 
       const themeCardsHtml = Object.entries(THEMES).map(([key, t]) => `
         <div class="theme-card ${appState.theme === key ? "selected" : ""}" data-theme-key="${key}">
@@ -1802,15 +1751,19 @@
             <div class="cat-sub">${cat.isVisible ? "表示中" : "非表示中"}</div>
           </div>
           <div class="order-btns">
-            <button class="mini-btn" data-move-up="${idx}" aria-label="上へ移動" ${idx === 0 ? "disabled" : ""}>▲</button>
-            <button class="mini-btn" data-move-down="${idx}" aria-label="下へ移動" ${idx === appState.categories.length - 1 ? "disabled" : ""}>▼</button>
+            <button class="mini-btn" data-move-up="${idx}" ${idx === 0 ? "disabled" : ""}>▲</button>
+            <button class="mini-btn" data-move-down="${idx}" ${idx === appState.categories.length - 1 ? "disabled" : ""}>▼</button>
           </div>
           <label class="switch">
-            <input type="checkbox" data-toggle-cat="${cat.id}" aria-label="${cat.title}を表示" ${cat.isVisible ? "checked" : ""} />
+            <input type="checkbox" data-toggle-cat="${cat.id}" ${cat.isVisible ? "checked" : ""} />
             <span class="slider"></span>
           </label>
         </div>
       `).join("");
+
+      const subTopicsHtml = (appState.selectedSubTopics || []).length
+        ? appState.selectedSubTopics.map(t => `<div class="tag-chip like" data-rm-subtopic="${escapeHtml(t)}">${escapeHtml(t)} ✕</div>`).join("")
+        : `<span style="font-size:13px;color:var(--text-secondary);">未選択です。下のボタンから選べます。</span>`;
 
       const scoreRowsHtml = appState.categories
         .filter(c => c.id !== "builtin_top")
@@ -1834,6 +1787,19 @@
       root.innerHTML = `
         <div class="settings-container">
           <div class="settings-section">
+            <h2 class="section-title">プロフィール・通知設定</h2>
+            <p class="section-desc">${profileSummary}<br>通知状態：${notifStatus}</p>
+            <button class="outline-btn" id="req-notif-btn">通知許可をリクエスト／テスト通知</button>
+            <button class="outline-btn" id="reopen-onboarding-btn">初期設定（通知・年齢・細かいトピック）をやり直す</button>
+          </div>
+
+          <div class="settings-section">
+            <h2 class="section-title">優先表示中の細かいトピック</h2>
+            <p class="section-desc">タップすると解除できます。</p>
+            <div class="tag-box">${subTopicsHtml}</div>
+          </div>
+
+          <div class="settings-section">
             <h2 class="section-title">${themeTitle}</h2>
             ${themeCardsHtml}
           </div>
@@ -1842,19 +1808,16 @@
             <h2 class="section-title">カテゴリー設定</h2>
             <p class="section-desc">▲▼で順番変更・スイッチで表示／非表示を切り替えられます</p>
             ${catRowsHtml}
-            <button class="outline-btn" id="reopen-onboarding-btn">興味のあるトピックを選び直す</button>
           </div>
 
           <div class="settings-section">
             <h2 class="section-title">おすすめ学習データ（「トップ」用）</h2>
-            <p class="section-desc">よく閲覧しているジャンルの記事が「トップ」に優先表示されます。</p>
             <div class="score-box">${scoreRowsHtml}</div>
             <button class="outline-btn" id="reset-scores-btn">おすすめ履歴をリセット</button>
           </div>
 
           <div class="settings-section">
             <h2 class="section-title">非表示メディア（読めない新聞など）</h2>
-            <p class="section-desc">有料制限や閲覧できない配信元を一覧から除外します</p>
             <div class="add-row">
               <input class="text-input" id="block-src-input" type="text" placeholder="例：朝日新聞、毎日新聞" />
               <button class="primary-btn" id="add-block-src-btn">追加</button>
@@ -1864,20 +1827,34 @@
           </div>
 
           <div class="settings-section">
-            <h2 class="section-title">興味があるトピック（優先表示中）</h2>
-            <p class="section-desc">時間経過で自然と新着が上位に戻ります。タップで解除できます。</p>
+            <h2 class="section-title">興味があるトピック（記事長押し）</h2>
             <div class="tag-box">${likedHtml}</div>
             ${likedKeys.length ? `<button class="outline-btn" id="clear-like-btn">すべてリセット</button>` : ""}
           </div>
 
           <div class="settings-section">
             <h2 class="section-title">興味がないトピック（表示抑制中）</h2>
-            <p class="section-desc">タップすると解除できます。</p>
             <div class="tag-box">${dislikedHtml}</div>
             ${dislikedKeys.length ? `<button class="outline-btn" id="clear-dislike-btn">すべてリセット</button>` : ""}
           </div>
         </div>
       `;
+
+      document.getElementById("req-notif-btn").onclick = async () => {
+        const res = await requestNotificationPermission();
+        if (res === "granted") {
+          await sendLocalUpdateNotification("Smarter News", "通知が有効になりました！");
+        }
+        renderSettings();
+      };
+      document.getElementById("reopen-onboarding-btn").onclick = () => startOnboardingFlow();
+
+      root.querySelectorAll("[data-rm-subtopic]").forEach(el => {
+        el.onclick = () => {
+          appState.selectedSubTopics = (appState.selectedSubTopics || []).filter(t => t !== el.dataset.rmSubtopic);
+          saveState(); renderSettings();
+        };
+      });
 
       root.querySelectorAll("[data-theme-key]").forEach(el => {
         el.onclick = () => {
@@ -1885,7 +1862,6 @@
           saveState(); applyTheme(); renderTabs(); renderSettings();
         };
       });
-
       root.querySelectorAll("[data-move-up]").forEach(btn => {
         btn.onclick = () => {
           const i = Number(btn.dataset.moveUp);
@@ -1895,7 +1871,6 @@
           }
         };
       });
-
       root.querySelectorAll("[data-move-down]").forEach(btn => {
         btn.onclick = () => {
           const i = Number(btn.dataset.moveDown);
@@ -1905,22 +1880,17 @@
           }
         };
       });
-
       root.querySelectorAll("[data-toggle-cat]").forEach(chk => {
         chk.onchange = () => {
           const id = chk.dataset.toggleCat;
           const visibleCount = appState.categories.filter(c => c.isVisible).length;
           if (!chk.checked && visibleCount <= 1) {
-            chk.checked = true;
-            showToast("最低1つのカテゴリーは表示が必要です");
-            return;
+            chk.checked = true; showToast("最低1つのカテゴリーは表示が必要です"); return;
           }
           appState.categories = appState.categories.map(c => c.id === id ? { ...c, isVisible: chk.checked } : c);
           saveState(); renderTabs(); renderSettings();
         };
       });
-
-      document.getElementById("reopen-onboarding-btn").onclick = () => openOnboarding();
       document.getElementById("reset-scores-btn").onclick = () => {
         appState.categoryScores = {}; saveState(); renderSettings(); showToast("履歴をリセットしました");
       };
@@ -1954,7 +1924,7 @@
     }
 
     // ==========================================
-    // 9. 横スワイプ周回＆下に引っ張って更新
+    // 11. 横スワイプ周回＆下に引っ張って更新
     // ==========================================
     const contentArea = document.getElementById("content-area");
     const ptrIndicator = document.getElementById("ptr-indicator");
@@ -1972,7 +1942,6 @@
     }
 
     let touchStartX = 0, touchStartY = 0, isPulling = false;
-
     contentArea.addEventListener("touchstart", (e) => {
       if (e.touches.length !== 1) return;
       touchStartX = e.touches[0].clientX;
@@ -1981,19 +1950,18 @@
     }, { passive: true });
 
     contentArea.addEventListener("touchmove", (e) => {
-      if (e.touches.length !== 1 || currentTabId === SETTINGS_TAB.id || isManualRefreshing) return;
+      if (e.touches.length !== 1 || currentTabId === SETTINGS_TAB.id || isSyncing) return;
       const dy = e.touches[0].clientY - touchStartY;
       const dx = Math.abs(e.touches[0].clientX - touchStartX);
       if (contentArea.scrollTop <= 0 && dy > 45 && dy > dx * 1.5) {
-        isPulling = true;
-        showPtrIndicator(false);
+        isPulling = true; showPtrIndicator(false);
       }
     }, { passive: true });
 
     contentArea.addEventListener("touchend", (e) => {
       if (isPulling) {
         isPulling = false;
-        manualRefreshCurrentTab();
+        syncAllNews(true, false);
         return;
       }
       const dx = e.changedTouches[0].clientX - touchStartX;
@@ -2011,17 +1979,24 @@
     }
 
     // ==========================================
-    // 10. 初期化実行（オンボーディング完了後に表示カテゴリーのみ取得）
+    // 12. 初期化＆15分ごとの新着チェック
     // ==========================================
     applyTheme();
     renderTabs();
 
     if (!appState.onboardingDone) {
-      openOnboarding();
+      startOnboardingFlow();
     } else {
       selectTab(currentTabId);
-      prefetchVisibleCategories(false);
+      syncAllNews(false, false);
     }
+
+    // アプリを開いている間は15分ごとに news.json を軽量チェックし、新着があれば通知
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncAllNews(false, true);
+      }
+    }, 15 * 60 * 1000);
   </script>
 </body>
 </html>
