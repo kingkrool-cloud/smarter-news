@@ -459,8 +459,9 @@
     // ==========================================
     const MAX_DISPLAY_ARTICLES = 60;
     const TOP_MIN_TARGET = 40;
-    const FRESH_TTL_MS = 10 * 60 * 1000;      // 10分以内は鮮度十分
-    const MAX_CACHE_AGE_MS = 12 * 3600 * 1000; // 12時間以内は復元表示対象
+    // GitHub Actionsの30分間隔＋遅延マージンを考慮し、60分以内の正常取得はプロキシ再取得しない
+    const FRESH_TTL_MS = 60 * 60 * 1000;
+    const MAX_CACHE_AGE_MS = 12 * 3600 * 1000;
 
     const THEME_META = {
       SMARTNEWS_LIGHT: { barBg: "#F2F2F2", statusStyle: "default" },
@@ -744,7 +745,9 @@
 
     let feedDiagnostics = {
       source: "未取得",
-      successCount: 0,
+      freshSuccessCount: 0,
+      availableFeedCount: 0,
+      staleFeedCount: 0,
       totalFeeds: 0,
       failedUrls: [],
       lastTabUniqueRawCount: 0,
@@ -772,13 +775,24 @@
         const saveWithLimit = (limitPerFeed) => {
           const obj = {};
           for (const [url, entry] of feedCache.entries()) {
-            if (entry.ok && entry.articles.length > 0) {
-              obj[url] = { ts: entry.ts, ok: true, articles: entry.articles.slice(0, limitPerFeed) };
+            if (entry.articles && entry.articles.length > 0) {
+              obj[url] = {
+                ts: entry.ts,
+                ok: entry.ok,
+                articles: entry.articles.slice(0, limitPerFeed).map(a => ({
+                  title: a.title,
+                  desc: (a.desc || "").slice(0, 60),
+                  link: a.link,
+                  sourceName: a.sourceName,
+                  pubDateMillis: a.pubDateMillis,
+                  imageUrl: a.imageUrl || null
+                }))
+              };
             }
           }
           localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(obj));
         };
-        try { saveWithLimit(20); } catch (_) { try { saveWithLimit(8); } catch (_) {} }
+        try { saveWithLimit(15); } catch (_) { try { saveWithLimit(6); } catch (_) {} }
       }, 600);
     }
 
@@ -829,6 +843,9 @@
 
     function getSourceLabel(url) {
       const map = [
+        ["assets.wor.jp/rss/rdf/sankei", "産経ニュース"],
+        ["assets.wor.jp/rss/rdf/ynnews", "47NEWS"],
+        ["www.fnn.jp", "FNNプライムオンライン"],
         ["news.google.com", "Googleニュース"],
         ["bbci.co.uk", "BBC News 日本語"], ["cnn.co.jp", "CNN.co.jp"], ["j-cast.com", "J-CASTニュース"],
         ["netlab.xml", "ねとらぼ"], ["game.watch.impress", "GAME Watch"], ["automaton-media", "AUTOMATON"],
@@ -906,7 +923,14 @@
     const MONEY_EXCLUSIONS = ["設備投資", "研究開発投資", "インフラ投資", "公共投資", "投資協定", "直接投資"];
 
     const CATEGORY_KEYWORDS = {
-      builtin_politics: ["政治", "国会", "首相", "総理", "大臣", "内閣", "選挙", "与党", "野党", "法案", "自民党", "立憲民主", "維新の会", "国民民主", "公明党", "共産党", "衆院", "参院", "知事選", "市長選", "政権", "閣議", "予算案", "防衛費", "政治資金", "外交", "首脳"],
+      builtin_politics: [
+        "政治", "国会", "首相", "総理", "大臣", "閣僚", "内閣", "政府", "官邸",
+        "選挙", "衆院選", "参院選", "統一地方選", "補選", "知事選", "市長選",
+        "与党", "野党", "法案", "予算案", "補正予算", "税制", "減税", "増税", "消費税",
+        "自民", "公明", "立憲", "維新", "国民民主", "共産党", "れいわ", "社民",
+        "衆院", "参院", "衆議院", "参議院", "政権", "閣議", "防衛", "安保", "憲法",
+        "政治資金", "党首", "官房長官", "外相", "財務相", "防衛相", "外交", "首脳", "知事", "議会"
+      ],
       builtin_economy: ["経済", "株価", "日経平均", "円安", "円高", "為替", "日銀", "金利", "GDP", "物価", "決算", "業績", "M&A", "上場", "インフレ", "金融政策", "賃上げ", "春闘", "倒産", "景気", "関税", "売上高", "営業利益"],
       builtin_tech: ["テクノロジー", "IT", "半導体", "クラウド", "サイバー", "量子", "ロボット", "スマホ", "スマートフォン", "iPhone", "Android", "Galaxy", "Windows", "Apple", "Google", "Microsoft", "Amazon", "Meta", "セキュリティ", "アプリ", "ソフトウェア", "ガジェット", "PC", "CPU", "GPU"],
       builtin_ai: ["AI", "人工知能", "生成AI", "ChatGPT", "OpenAI", "Gemini", "Claude", "Anthropic", "LLM", "Copilot", "Perplexity", "NVIDIA", "ディープラーニング", "機械学習", "大規模言語モデル", "AIエージェント"],
@@ -926,34 +950,85 @@
 
     const GOOGLE_POLITICS_RSS = "https://news.google.com/rss/search?q=%E6%94%BF%E6%B2%BB+OR+%E5%9B%BD%E4%BC%9A+OR+%E5%86%85%E9%96%A3+OR+%E9%81%B8%E6%8C%99&hl=ja&gl=JP&ceid=JP:ja";
     const GOOGLE_AI_RSS = "https://news.google.com/rss/search?q=%E7%94%9F%E6%88%90AI+OR+ChatGPT+OR+Gemini+OR+Claude&hl=ja&gl=JP&ceid=JP:ja";
+    const SANKEI_POLITICS_RSS = "https://assets.wor.jp/rss/rdf/sankei/politics.rdf";
+    const FNN_RSS = "https://www.fnn.jp/list/feed/rss";
+    const NEWS47_RSS = "https://assets.wor.jp/rss/rdf/ynnews/news.rdf";
 
     const FEED_CONFIG = {
       builtin_economy: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/business.xml", "https://rss.itmedia.co.jp/rss/2.0/business.xml", "https://toyokeizai.net/list/feed/rss", "https://jp.investing.com/rss/news_95.rss"],
-        filtered: ["https://b.hatena.ne.jp/hotentry/economics.rss", "https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml"]
+        trusted: [
+          "https://news.yahoo.co.jp/rss/categories/business.xml",
+          "https://news.yahoo.co.jp/rss/topics/business.xml",
+          "https://news.livedoor.com/topics/rss/eco.xml",
+          "https://rss.itmedia.co.jp/rss/2.0/business.xml",
+          "https://toyokeizai.net/list/feed/rss",
+          "https://jp.investing.com/rss/news_95.rss"
+        ],
+        filtered: ["https://b.hatena.ne.jp/hotentry/economics.rss", "https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml", FNN_RSS, NEWS47_RSS]
       },
       builtin_politics: {
-        trusted: [GOOGLE_POLITICS_RSS],
-        filtered: ["https://news.yahoo.co.jp/rss/topics/domestic.xml", "https://news.livedoor.com/topics/rss/dom.xml", "https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://www.j-cast.com/index.xml", "https://toyokeizai.net/list/feed/rss", "https://b.hatena.ne.jp/hotentry/social.rss"]
+        trusted: [SANKEI_POLITICS_RSS, GOOGLE_POLITICS_RSS],
+        filtered: [
+          "https://news.yahoo.co.jp/rss/categories/domestic.xml",
+          "https://news.yahoo.co.jp/rss/categories/world.xml",
+          "https://news.yahoo.co.jp/rss/topics/domestic.xml",
+          "https://news.yahoo.co.jp/rss/topics/top-picks.xml",
+          "https://news.livedoor.com/topics/rss/dom.xml",
+          FNN_RSS,
+          NEWS47_RSS,
+          "https://www.j-cast.com/index.xml",
+          "https://toyokeizai.net/list/feed/rss",
+          "https://b.hatena.ne.jp/hotentry/social.rss"
+        ]
       },
       builtin_tech: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/it.xml", "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "https://internet.watch.impress.co.jp/data/rss/1.0/iw/feed.rdf", "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf", "https://www.gizmodo.jp/index.xml", "https://ascii.jp/rss.xml"],
+        trusted: [
+          "https://news.yahoo.co.jp/rss/categories/it.xml",
+          "https://news.yahoo.co.jp/rss/topics/it.xml",
+          "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",
+          "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf",
+          "https://internet.watch.impress.co.jp/data/rss/1.0/iw/feed.rdf",
+          "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf",
+          "https://www.gizmodo.jp/index.xml",
+          "https://ascii.jp/rss.xml"
+        ],
         filtered: ["https://b.hatena.ne.jp/hotentry/it.rss", "https://gigazine.net/news/rss_2.0/"]
       },
       builtin_ai: {
         trusted: ["https://rss.itmedia.co.jp/rss/2.0/aiplus.xml", GOOGLE_AI_RSS],
-        filtered: ["https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml", "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf", "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf", "https://www.gizmodo.jp/index.xml", "https://ascii.jp/rss.xml", "https://b.hatena.ne.jp/hotentry/it.rss", "https://gigazine.net/news/rss_2.0/", "https://news.yahoo.co.jp/rss/topics/it.xml"]
+        filtered: [
+          "https://news.yahoo.co.jp/rss/categories/it.xml",
+          "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",
+          "https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf",
+          "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf",
+          "https://www.gizmodo.jp/index.xml",
+          "https://ascii.jp/rss.xml",
+          "https://b.hatena.ne.jp/hotentry/it.rss",
+          "https://gigazine.net/news/rss_2.0/"
+        ]
       },
       builtin_domestic: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/domestic.xml", "https://news.livedoor.com/topics/rss/dom.xml"],
+        trusted: [
+          "https://news.yahoo.co.jp/rss/categories/domestic.xml",
+          "https://news.yahoo.co.jp/rss/topics/domestic.xml",
+          "https://news.livedoor.com/topics/rss/dom.xml",
+          FNN_RSS,
+          NEWS47_RSS
+        ],
         filtered: ["https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml", "https://b.hatena.ne.jp/hotentry/social.rss"]
       },
       builtin_world: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/world.xml", "https://feeds.bbci.co.uk/japanese/rss.xml", "https://www.cnn.co.jp/rss/cnn/cnn.rdf"],
-        filtered: ["https://news.livedoor.com/topics/rss/top.xml", "https://toyokeizai.net/list/feed/rss", "https://b.hatena.ne.jp/hotentry/social.rss"]
+        trusted: [
+          "https://news.yahoo.co.jp/rss/categories/world.xml",
+          "https://news.yahoo.co.jp/rss/topics/world.xml",
+          "https://news.livedoor.com/topics/rss/int.xml",
+          "https://feeds.bbci.co.uk/japanese/rss.xml",
+          "https://www.cnn.co.jp/rss/cnn/cnn.rdf"
+        ],
+        filtered: [FNN_RSS, NEWS47_RSS, "https://news.livedoor.com/topics/rss/top.xml", "https://toyokeizai.net/list/feed/rss", "https://b.hatena.ne.jp/hotentry/social.rss"]
       },
       builtin_trending: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://news.livedoor.com/topics/rss/top.xml"],
+        trusted: ["https://news.yahoo.co.jp/rss/topics/top-picks.xml", "https://news.livedoor.com/topics/rss/top.xml", "https://news.livedoor.com/topics/rss/ent.xml"],
         filtered: ["https://rss.itmedia.co.jp/rss/2.0/netlab.xml", "https://www.j-cast.com/index.xml", "https://b.hatena.ne.jp/hotentry/all.rss", "https://gigazine.net/news/rss_2.0/", "https://www.gizmodo.jp/index.xml"]
       },
       builtin_game: {
@@ -962,19 +1037,23 @@
       },
       builtin_anime: {
         trusted: ["https://natalie.mu/comic/feed/news"],
-        filtered: ["https://rss.itmedia.co.jp/rss/2.0/netlab.xml", "https://b.hatena.ne.jp/hotentry/game.rss", "https://b.hatena.ne.jp/hotentry/entertainment.rss"]
+        filtered: ["https://news.yahoo.co.jp/rss/categories/entertainment.xml", "https://rss.itmedia.co.jp/rss/2.0/netlab.xml", "https://b.hatena.ne.jp/hotentry/game.rss", "https://b.hatena.ne.jp/hotentry/entertainment.rss"]
       },
       builtin_movie: {
         trusted: ["https://natalie.mu/eiga/feed/news"],
-        filtered: ["https://rss.itmedia.co.jp/rss/2.0/netlab.xml", "https://news.yahoo.co.jp/rss/topics/entertainment.xml", "https://b.hatena.ne.jp/hotentry/entertainment.rss"]
+        filtered: ["https://news.yahoo.co.jp/rss/categories/entertainment.xml", "https://rss.itmedia.co.jp/rss/2.0/netlab.xml", "https://news.yahoo.co.jp/rss/topics/entertainment.xml", "https://b.hatena.ne.jp/hotentry/entertainment.rss"]
       },
       builtin_sports: {
-        trusted: ["https://news.yahoo.co.jp/rss/topics/sports.xml", "https://news.livedoor.com/topics/rss/spo.xml"],
+        trusted: [
+          "https://news.yahoo.co.jp/rss/categories/sports.xml",
+          "https://news.yahoo.co.jp/rss/topics/sports.xml",
+          "https://news.livedoor.com/topics/rss/spo.xml"
+        ],
         filtered: ["https://news.livedoor.com/topics/rss/top.xml", "https://www.j-cast.com/index.xml"]
       },
       builtin_music: {
         trusted: ["https://natalie.mu/music/feed/news"],
-        filtered: ["https://news.yahoo.co.jp/rss/topics/entertainment.xml", "https://b.hatena.ne.jp/hotentry/entertainment.rss", "https://news.livedoor.com/topics/rss/top.xml"]
+        filtered: ["https://news.yahoo.co.jp/rss/categories/entertainment.xml", "https://news.yahoo.co.jp/rss/topics/entertainment.xml", "https://b.hatena.ne.jp/hotentry/entertainment.rss", "https://news.livedoor.com/topics/rss/top.xml"]
       },
       builtin_gourmet: {
         trusted: ["https://gourmet.watch.impress.co.jp/data/rss/1.0/grw/feed.rdf"],
@@ -986,11 +1065,11 @@
       },
       builtin_money: {
         trusted: ["https://manetatsu.com/rss20/index.rdf", "https://jp.investing.com/rss/news.rss", "https://jp.investing.com/rss/news_1062.rss", "https://zai.diamond.jp/list/feed/rssfxnews"],
-        filtered: ["https://bg-mania.jp/index.xml", "https://toyokeizai.net/list/feed/rss", "https://www.traicy.com/feed", "https://www.lifehacker.jp/feed/index.xml", "https://news.yahoo.co.jp/rss/topics/business.xml", "https://b.hatena.ne.jp/hotentry/economics.rss", "https://rss.itmedia.co.jp/rss/2.0/business.xml"]
+        filtered: ["https://news.yahoo.co.jp/rss/categories/business.xml", "https://bg-mania.jp/index.xml", "https://toyokeizai.net/list/feed/rss", "https://www.traicy.com/feed", "https://www.lifehacker.jp/feed/index.xml", "https://b.hatena.ne.jp/hotentry/economics.rss", "https://rss.itmedia.co.jp/rss/2.0/business.xml"]
       },
       builtin_health: {
         trusted: ["https://kaden.watch.impress.co.jp/data/rss/1.0/kdw/feed.rdf"],
-        filtered: ["https://www.lifehacker.jp/feed/index.xml", "https://b.hatena.ne.jp/hotentry/life.rss", "https://news.yahoo.co.jp/rss/topics/science.xml", "https://toyokeizai.net/list/feed/rss"]
+        filtered: ["https://news.yahoo.co.jp/rss/categories/science.xml", "https://www.lifehacker.jp/feed/index.xml", "https://b.hatena.ne.jp/hotentry/life.rss", "https://toyokeizai.net/list/feed/rss"]
       }
     };
 
@@ -1058,7 +1137,6 @@
     async function fetchStaticNewsJson(notifyIfNew = false, checkIfModified = false) {
       const jsonUrl = `./news.json?t=${Date.now()}`;
 
-      // 定期チェック時はまずHEADで変更の有無だけ確認し、未更新なら本文ダウンロードを省略
       if (checkIfModified && (lastNewsJsonEtag || lastNewsJsonLastModified)) {
         try {
           const headRes = await fetchWithTimeout(jsonUrl, { method: "HEAD", cache: "no-store" }, 4000);
@@ -1087,22 +1165,36 @@
         const prevUpdatedAt = lastStaticUpdatedAt;
         lastStaticUpdatedAt = data.updatedAt || Date.now();
         const failedSet = new Set(Array.isArray(data.failedUrls) ? data.failedUrls : []);
+        const statusMap = data.feedStatus || {};
 
-        let loadedCount = 0;
+        let loadedFeeds = 0;
+        let loadedArticles = 0;
         for (const [url, list] of Object.entries(data.feeds)) {
           if (Array.isArray(list) && list.length > 0) {
-            // news.json内でfailedUrlsに含まれているURLは「前回分の延命キャッシュ」なので鮮度を古く扱う
-            const isStaleFallback = failedSet.has(url);
-            const entryTs = isStaleFallback ? (lastStaticUpdatedAt - FRESH_TTL_MS - 60000) : lastStaticUpdatedAt;
+            const st = statusMap[url];
+            const isStaleFallback = st ? Boolean(st.reusedPrev) : failedSet.has(url);
+            const entryTs = st?.lastSuccessAt
+              ? st.lastSuccessAt
+              : (isStaleFallback ? (lastStaticUpdatedAt - FRESH_TTL_MS - 60000) : lastStaticUpdatedAt);
+
             feedCache.set(url, { ts: entryTs, articles: list, ok: !isStaleFallback, lastFetchFailed: isStaleFallback });
-            if (!isStaleFallback) loadedCount++;
+            loadedFeeds++;
+            loadedArticles += list.length;
           }
         }
+
+        // 中身が空・極端に少ない場合は正常取得扱いにせずフォールバックへ回す
+        if (loadedArticles < 10) {
+          return { ok: false, unchanged: false, failedUrls: Array.from(failedSet) };
+        }
+
         invalidateArticleCache();
         scheduleFeedCacheSave();
 
         feedDiagnostics.source = "news.json (GitHub Actions)";
-        feedDiagnostics.successCount = data.successCount ?? loadedCount;
+        feedDiagnostics.freshSuccessCount = data.freshSuccessCount ?? data.successCount ?? loadedFeeds;
+        feedDiagnostics.availableFeedCount = data.availableFeedCount ?? loadedFeeds;
+        feedDiagnostics.staleFeedCount = data.staleFeedCount ?? 0;
         feedDiagnostics.totalFeeds = data.totalFeeds ?? Object.keys(data.feeds).length;
         feedDiagnostics.failedUrls = Array.from(failedSet);
 
@@ -1119,18 +1211,44 @@
       }
     }
 
+    // Atom形式の複数<link>（rel="self"等）を誤読しない記事URL抽出
+    function extractLinkFromXmlNode(node) {
+      const linkEls = Array.from(node.querySelectorAll("link"));
+      for (const el of linkEls) {
+        const href = el.getAttribute("href");
+        const rel = (el.getAttribute("rel") || "").toLowerCase();
+        if (href && (!rel || rel === "alternate")) {
+          const safe = sanitizeHttpUrl(href);
+          if (safe) return safe;
+        }
+      }
+      for (const el of linkEls) {
+        const safe = sanitizeHttpUrl(el.textContent || "");
+        if (safe) return safe;
+      }
+      const ignoredRels = new Set(["self", "replies", "edit", "hub", "enclosure", "via"]);
+      for (const el of linkEls) {
+        const href = el.getAttribute("href");
+        const rel = (el.getAttribute("rel") || "").toLowerCase();
+        if (href && !ignoredRels.has(rel)) {
+          const safe = sanitizeHttpUrl(href);
+          if (safe) return safe;
+        }
+      }
+      return sanitizeHttpUrl(node.querySelector("guid, id")?.textContent || "") || null;
+    }
+
     function parseXmlFallback(xmlText, feedUrl) {
       const doc = new DOMParser().parseFromString(xmlText, "text/xml");
       const items = Array.from(doc.querySelectorAll("item, entry"));
       const fallbackSource = getSourceLabel(feedUrl);
       const articles = [];
 
-      for (const node of items.slice(0, 25)) {
+      for (const node of items.slice(0, 30)) {
         const rawTitle = (node.querySelector("title")?.textContent || "").trim();
         if (!rawTitle || rawTitle.includes("[PR]") || rawTitle.includes("【PR】") || rawTitle.startsWith("PR:")) continue;
 
-        const linkEl = node.querySelector("link");
-        const safeLink = sanitizeHttpUrl(linkEl?.getAttribute("href") || linkEl?.textContent || "");
+        const safeLink = extractLinkFromXmlNode(node);
         if (!safeLink) continue;
 
         let dateStr = "";
@@ -1177,7 +1295,6 @@
     }
 
     async function fetchSingleFeedViaProxy(feedUrl) {
-      // 1次経路: allorigins
       try {
         const res = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(feedUrl)}`, {}, 3500);
         if (res.ok) {
@@ -1189,7 +1306,6 @@
         }
       } catch (_) {}
 
-      // 2次経路: rss2json
       try {
         const res = await fetchWithTimeout(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`, {}, 3500);
         if (res.ok) {
@@ -1226,7 +1342,13 @@
       return [];
     }
 
-    // 5件制限を撤廃：欠落・鮮度切れURLを全件キューで3並列補完＆診断情報へ正確に反映
+    function getAllConfiguredUrls() {
+      return Array.from(new Set(
+        Object.values(FEED_CONFIG).flatMap(cfg => [...cfg.trusted, ...cfg.filtered])
+      ));
+    }
+
+    // 欠落・失敗・60分以上古いURLのみ全件3並列で補完し、新診断項目を正確に再集計
     async function fallbackProxyFetchAll(urls) {
       const uniqueUrls = Array.from(new Set(urls));
       if (!uniqueUrls.length) return;
@@ -1244,7 +1366,6 @@
             scheduleFeedCacheSave();
             scheduleCurrentTabRender();
           } else {
-            // 失敗しても古いキャッシュ記事は消さずに維持
             const prev = feedCache.get(url);
             if (prev && prev.articles.length > 0) {
               feedCache.set(url, { ...prev, lastFetchFailed: true });
@@ -1258,25 +1379,25 @@
 
       await Promise.all(workers);
 
-      // 診断値を最新化
       const allKnownUrls = getAllConfiguredUrls();
-      let okCount = 0;
+      let freshCount = 0;
+      let staleCount = 0;
+      let availCount = 0;
       for (const u of allKnownUrls) {
         const entry = feedCache.get(u);
-        if (entry && entry.ok && entry.articles.length > 0) okCount++;
+        if (entry && entry.articles && entry.articles.length > 0) {
+          availCount++;
+          if (entry.ok && !entry.lastFetchFailed) freshCount++;
+          else staleCount++;
+        }
       }
       feedDiagnostics.totalFeeds = allKnownUrls.length;
-      feedDiagnostics.successCount = okCount;
+      feedDiagnostics.freshSuccessCount = freshCount;
+      feedDiagnostics.staleFeedCount = staleCount;
+      feedDiagnostics.availableFeedCount = availCount;
       feedDiagnostics.failedUrls = Array.from(failedNow);
     }
 
-    function getAllConfiguredUrls() {
-      return Array.from(new Set(
-        Object.values(FEED_CONFIG).flatMap(cfg => [...cfg.trusted, ...cfg.filtered])
-      ));
-    }
-
-    // 鮮度判定：キャッシュなし、または10分以上経過・前回失敗のURLを再取得対象とする
     function getStaleOrMissingUrls(urls, forceAll = false) {
       if (forceAll) return Array.from(new Set(urls));
       const now = Date.now();
@@ -1550,7 +1671,6 @@
           const tabUrls = currentTabId === SETTINGS_TAB.id ? getUrlsForCategory("builtin_top") : getUrlsForCategory(currentTabId);
           await fallbackProxyFetchAll(getStaleOrMissingUrls(tabUrls, isManual));
         } else if (!res.unchanged && currentTabId !== SETTINGS_TAB.id) {
-          // 鮮度切れ・欠落しているURLを全件補完（5件制限なし）
           const tabUrls = getUrlsForCategory(currentTabId);
           const staleOrMissing = getStaleOrMissingUrls(tabUrls, false);
           if (staleOrMissing.length > 0) {
@@ -1608,7 +1728,6 @@
 
       renderNewsList(false);
 
-      // 切り替えたタブに欠落・鮮度切れフィードがあれば裏で補完
       const stale = getStaleOrMissingUrls(getUrlsForCategory(tabId), false);
       if (stale.length > 0 && !isSyncing) {
         fallbackProxyFetchAll(stale).then(() => {
@@ -2124,7 +2243,6 @@
       renderTabs();
     }
 
-    // windowイベントは1回だけ登録（設定画面再描画で蓄積しない）
     window.addEventListener("mousemove", (e) => {
       if (!isDraggingCategory) {
         if (dragState.timer && Math.abs(e.clientY - dragState.startY) > 10) clearTimeout(dragState.timer);
@@ -2180,7 +2298,6 @@
 
     // ==========================================
     // 11. 設定タブ画面
-    //     順：テーマカラー設定 → カテゴリー設定 → 興味のあるトピックの追加 → 詳細設定 → プロフィール・通知設定
     // ==========================================
     function renderSettings() {
       const root = document.getElementById("view-root");
@@ -2249,7 +2366,8 @@
 
       const diagText = [
         `取得元：${feedDiagnostics.source}`,
-        `成功フィード：${feedDiagnostics.successCount} / ${feedDiagnostics.totalFeeds}（失敗：${feedDiagnostics.failedUrls.length}件）`,
+        `新規成功：${feedDiagnostics.freshSuccessCount} ／ 前回再利用：${feedDiagnostics.staleFeedCount} ／ 利用可能：${feedDiagnostics.availableFeedCount} / ${feedDiagnostics.totalFeeds}`,
+        `取得失敗：${feedDiagnostics.failedUrls.length}件`,
         `最終更新：${lastStaticUpdatedAt ? formatTimeAgo(lastStaticUpdatedAt) : "未更新"}`,
         `直前タブの記事数：重複除外前ユニーク ${feedDiagnostics.lastTabUniqueRawCount}件 → 表示 ${feedDiagnostics.lastTabShownCount}件`
       ].join("<br>");
@@ -2438,10 +2556,7 @@
         appState.likedKeywords = {}; saveState(); renderSettings();
       });
       root.querySelectorAll("[data-rm-dislike]").forEach(el => {
-        el.onclick = () => { delete appState.dislikedKeywords[el.dataset.rmDislike]; saveState(); renderSettings(); };
-      });
-      document.getElementById("clear-dislike-btn")?.addEventListener("click", () => {
-        appState.dislikedKeywords = {}; saveState(); renderSettings(); showToast("興味がない用語をリセットしました");
+        el.onclick = () => { delete appState.dislikedKeywords[el.dataset.rmDislike]; saveState(); renderSettings(); showToast("興味がない用語をリセットしました"); };
       });
       document.getElementById("clear-hidden-links-btn")?.addEventListener("click", () => {
         appState.hiddenLinks = []; saveState(); renderSettings(); showToast("非表示にした記事を復元しました");
