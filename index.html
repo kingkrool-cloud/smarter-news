@@ -2149,26 +2149,22 @@
       };
     }
 
-    function openArticleMenu(article) {
+        function openArticleMenu(article) {
       menuModal.classList.remove("center");
       menuSheet.innerHTML = `
         <div class="modal-title">${escapeHtml(article.title)}</div>
-        <div class="menu-item" id="act-share"><span>📤</span><div><div class="menu-item-title">シェアする</div></div></div>
-        <div class="menu-item" id="act-copy"><span>🔗</span><div><div class="menu-item-title">URLをコピー</div></div></div>
+        <div class="menu-item" id="act-share"><div><div class="menu-item-title">シェアする</div></div></div>
+        <div class="menu-item" id="act-copy"><div><div class="menu-item-title">URLをコピー</div></div></div>
         <div class="menu-item" id="act-like">
-          <span>❤️</span>
           <div><div class="menu-item-title">興味がある</div><div class="menu-item-sub">このニュースのトピックを優先表示します</div></div>
         </div>
         <div class="menu-item" id="act-dislike">
-          <span>✖️</span>
           <div><div class="menu-item-title">興味がない</div><div class="menu-item-sub">このニュースのトピックを表示しづらくします</div></div>
         </div>
         <div class="menu-item" id="act-topic">
-          <span>🗑️</span>
           <div><div class="menu-item-title">このニュースの特定のトピックに興味がない</div><div class="menu-item-sub">記事内の用語を選んで表示しづらくします</div></div>
         </div>
         <div class="menu-item" id="act-block-src">
-          <span>🚫</span>
           <div><div class="menu-item-title" style="color:var(--danger);">「${escapeHtml(article.sourceName)}」を今後表示しない</div><div class="menu-item-sub">読めないサイトや不要な配信元を除外します</div></div>
         </div>
         <div class="modal-actions"><button class="outline-btn" style="margin:0;" id="act-close">閉じる</button></div>
