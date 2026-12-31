@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Install XML parser
+        run: npm install --no-save fast-xml-parser
+
       - name: Fetch RSS feeds and build news.json
         run: node scripts/fetch_news.mjs
 
