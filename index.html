@@ -260,6 +260,9 @@
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--divider);
     }
+    .setting-toggle-card + .setting-toggle-card {
+      margin-top: 8px;
+    }
 
     /* カテゴリー長押しドラッグリスト */
     .cat-list { display: flex; flex-direction: column; gap: 6px; position: relative; }
@@ -311,6 +314,7 @@
     }
     .accordion-body.open { display: flex; }
     .sub-block-title { font-size: 14px; font-weight: 700; margin: 0 0 6px 0; }
+    .sub-block-divider { border-top: 1px solid var(--divider); padding-top: 14px; }
 
     .tag-box {
       display: flex; flex-wrap: wrap; gap: 8px;
@@ -459,7 +463,8 @@
     // ==========================================
     const MAX_DISPLAY_ARTICLES = 60;
     const TOP_MIN_TARGET = 40;
-    // GitHub Actionsの30分間隔＋遅延マージンを考慮し、60分以内の正常取得はプロキシ再取得しない
+    const MAX_ARTICLES_PER_FEED = 40;
+    const MAX_ARTICLE_AGE_DAYS = 14;
     const FRESH_TTL_MS = 60 * 60 * 1000;
     const MAX_CACHE_AGE_MS = 12 * 3600 * 1000;
 
@@ -683,6 +688,8 @@
         customTopics: [],
         notificationsEnabled: false,
         lastNotifiedUpdatedAt: 0,
+        loopSwipeEnabled: true,
+        followSystemTheme: false,
         theme: "SMARTNEWS_LIGHT",
         categories: PRESET_CATEGORIES.map(c => ({ ...c })),
         blockedSources: [...DEFAULT_BLOCKED_SOURCES],
@@ -714,6 +721,8 @@
         return {
           ...defaults,
           ...parsed,
+          loopSwipeEnabled: parsed.loopSwipeEnabled !== false,
+          followSystemTheme: Boolean(parsed.followSystemTheme),
           categories: loadedCats,
           customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : []
         };
@@ -736,8 +745,8 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
     }
 
-    // url -> { ts, articles, ok, lastFetchFailed }
     const feedCache = new Map();
+    const inFlightUrls = new Set();
     let lastStaticUpdatedAt = 0;
     let lastNewsJsonEtag = "";
     let lastNewsJsonLastModified = "";
@@ -748,11 +757,25 @@
       freshSuccessCount: 0,
       availableFeedCount: 0,
       staleFeedCount: 0,
+      partialFeedCount: 0,
       totalFeeds: 0,
       failedUrls: [],
       lastTabUniqueRawCount: 0,
       lastTabShownCount: 0
     };
+
+    function mergeArticles(newArticles, prevArticles, maxCount = MAX_ARTICLES_PER_FEED) {
+      const byLink = new Map();
+      for (const a of (newArticles || [])) {
+        if (a?.link && !byLink.has(a.link)) byLink.set(a.link, a);
+      }
+      for (const a of (prevArticles || [])) {
+        if (a?.link && !byLink.has(a.link)) byLink.set(a.link, a);
+      }
+      return Array.from(byLink.values())
+        .sort((a, b) => (b.pubDateMillis || 0) - (a.pubDateMillis || 0))
+        .slice(0, maxCount);
+    }
 
     function loadFeedCacheFromStorage() {
       try {
@@ -762,7 +785,7 @@
         const now = Date.now();
         for (const [url, entry] of Object.entries(obj)) {
           if (entry && Array.isArray(entry.articles) && (now - entry.ts) < MAX_CACHE_AGE_MS) {
-            feedCache.set(url, { ...entry, lastFetchFailed: false });
+            feedCache.set(url, { ...entry, lastFetchFailed: false, isPartial: false });
           }
         }
       } catch (_) {}
@@ -1096,9 +1119,12 @@
       return text.toLowerCase().includes(clean.toLowerCase());
     }
 
+    // 選択済みトピック・手動追加トピック・全カテゴリの概要文（desc）を分類に反映
     function isArticleRelevant(article, catId) {
       const title = article.title || "";
       if (!title) return false;
+      const desc = article.desc || "";
+      const combinedText = desc ? `${title} ${desc}` : title;
 
       const excludeCrimeIds = new Set([
         "builtin_ai", "builtin_tech", "builtin_game", "builtin_anime", "builtin_movie",
@@ -1107,22 +1133,24 @@
       if (excludeCrimeIds.has(catId) && CRIME_EXCLUSIONS.some(w => title.includes(w))) return false;
       if (catId === "builtin_money" && MONEY_EXCLUSIONS.some(w => title.includes(w))) return false;
 
+      // 1. 手動追加した興味トピック
       const customForCat = (appState.customTopics || []).filter(t => t.categoryId === catId);
-      if (customForCat.some(t => containsKeywordSafely(title, t.keyword))) return true;
+      if (customForCat.some(t => containsKeywordSafely(combinedText, t.keyword))) return true;
 
+      // 2. オンボーディングで選んだ細かいトピック（英語学習・犬猫・ファッション等の取りこぼし防止）
+      const selectedKeywordsForCat = (appState.selectedSubTopics || [])
+        .map(label => TOPIC_LOOKUP.get(label))
+        .filter(item => item && item.cat === catId)
+        .flatMap(item => item.kw);
+      if (selectedKeywordsForCat.some(kw => containsKeywordSafely(combinedText, kw))) return true;
+
+      // 3. カテゴリ標準キーワード（タイトル＋概要文）
       const terms = CATEGORY_KEYWORDS[catId] || [];
-      if (terms.some(t => containsKeywordSafely(title, t))) return true;
-
-      // 記事が少なくなりやすいカテゴリのみ概要文（desc）を補助判定に使用
-      const useDescFallback = new Set(["builtin_politics", "builtin_anime", "builtin_movie", "builtin_music"]);
-      if (useDescFallback.has(catId) && article.desc) {
-        return terms.some(t => containsKeywordSafely(article.desc, t));
-      }
-      return false;
+      return terms.some(t => containsKeywordSafely(combinedText, t));
     }
 
     // ==========================================
-    // 5. news.json（タイムアウト＋HEAD軽量確認）＆全件フォールバック補完
+    // 5. news.json（検証・統合・部分取得検出）＆全件フォールバック補完
     // ==========================================
     async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
       const ctrl = new AbortController();
@@ -1162,39 +1190,58 @@
           return { ok: false, unchanged: false, failedUrls: [] };
         }
 
+        // 先に内容の妥当性を検証（異常JSONでfeedCacheを汚染しない）
+        const validEntries = [];
+        let totalIncomingArticles = 0;
+        for (const [url, list] of Object.entries(data.feeds)) {
+          if (Array.isArray(list) && list.length > 0) {
+            validEntries.push([url, list]);
+            totalIncomingArticles += list.length;
+          }
+        }
+
+        if (totalIncomingArticles < 10 || validEntries.length < 3) {
+          return { ok: false, unchanged: false, failedUrls: Array.isArray(data.failedUrls) ? data.failedUrls : [] };
+        }
+
         const prevUpdatedAt = lastStaticUpdatedAt;
         lastStaticUpdatedAt = data.updatedAt || Date.now();
         const failedSet = new Set(Array.isArray(data.failedUrls) ? data.failedUrls : []);
         const statusMap = data.feedStatus || {};
 
-        let loadedFeeds = 0;
-        let loadedArticles = 0;
-        for (const [url, list] of Object.entries(data.feeds)) {
-          if (Array.isArray(list) && list.length > 0) {
-            const st = statusMap[url];
-            const isStaleFallback = st ? Boolean(st.reusedPrev) : failedSet.has(url);
-            const entryTs = st?.lastSuccessAt
-              ? st.lastSuccessAt
-              : (isStaleFallback ? (lastStaticUpdatedAt - FRESH_TTL_MS - 60000) : lastStaticUpdatedAt);
+        let partialCount = 0;
+        for (const [url, list] of validEntries) {
+          const st = statusMap[url];
+          const prevEntry = feedCache.get(url);
+          const prevArticles = prevEntry?.articles || [];
+          const isStaleFallback = st ? Boolean(st.reusedPrev) : failedSet.has(url);
 
-            feedCache.set(url, { ts: entryTs, articles: list, ok: !isStaleFallback, lastFetchFailed: isStaleFallback });
-            loadedFeeds++;
-            loadedArticles += list.length;
-          }
-        }
+          // 前回10件以上あったのに今回2件以下しか取れていない場合は部分取得として扱う
+          const isPartial = !isStaleFallback && prevArticles.length >= 10 && list.length <= 2;
+          if (isPartial) partialCount++;
 
-        // 中身が空・極端に少ない場合は正常取得扱いにせずフォールバックへ回す
-        if (loadedArticles < 10) {
-          return { ok: false, unchanged: false, failedUrls: Array.from(failedSet) };
+          const merged = mergeArticles(list, prevArticles, MAX_ARTICLES_PER_FEED);
+          const entryTs = st?.lastSuccessAt
+            ? st.lastSuccessAt
+            : (isStaleFallback ? (lastStaticUpdatedAt - FRESH_TTL_MS - 60000) : lastStaticUpdatedAt);
+
+          feedCache.set(url, {
+            ts: entryTs,
+            articles: merged,
+            ok: !isStaleFallback && !isPartial,
+            lastFetchFailed: isStaleFallback,
+            isPartial
+          });
         }
 
         invalidateArticleCache();
         scheduleFeedCacheSave();
 
         feedDiagnostics.source = "news.json (GitHub Actions)";
-        feedDiagnostics.freshSuccessCount = data.freshSuccessCount ?? data.successCount ?? loadedFeeds;
-        feedDiagnostics.availableFeedCount = data.availableFeedCount ?? loadedFeeds;
+        feedDiagnostics.freshSuccessCount = data.freshSuccessCount ?? data.successCount ?? validEntries.length;
+        feedDiagnostics.availableFeedCount = data.availableFeedCount ?? validEntries.length;
         feedDiagnostics.staleFeedCount = data.staleFeedCount ?? 0;
+        feedDiagnostics.partialFeedCount = partialCount;
         feedDiagnostics.totalFeeds = data.totalFeeds ?? Object.keys(data.feeds).length;
         feedDiagnostics.failedUrls = Array.from(failedSet);
 
@@ -1211,7 +1258,6 @@
       }
     }
 
-    // Atom形式の複数<link>（rel="self"等）を誤読しない記事URL抽出
     function extractLinkFromXmlNode(node) {
       const linkEls = Array.from(node.querySelectorAll("link"));
       for (const el of linkEls) {
@@ -1348,9 +1394,9 @@
       ));
     }
 
-    // 欠落・失敗・60分以上古いURLのみ全件3並列で補完し、新診断項目を正確に再集計
+    // 同一URLの重複実行を防止しつつ、取得結果を既存キャッシュとURL単位で統合
     async function fallbackProxyFetchAll(urls) {
-      const uniqueUrls = Array.from(new Set(urls));
+      const uniqueUrls = Array.from(new Set(urls)).filter(u => !inFlightUrls.has(u));
       if (!uniqueUrls.length) return;
       const queue = [...uniqueUrls];
       const failedNow = new Set(feedDiagnostics.failedUrls);
@@ -1358,21 +1404,37 @@
       const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
         while (queue.length > 0) {
           const url = queue.shift();
-          const parsed = await fetchSingleFeedViaProxy(url);
-          if (parsed.length > 0) {
-            feedCache.set(url, { ts: Date.now(), articles: parsed, ok: true, lastFetchFailed: false });
-            failedNow.delete(url);
-            invalidateArticleCache();
-            scheduleFeedCacheSave();
-            scheduleCurrentTabRender();
-          } else {
+          if (inFlightUrls.has(url)) continue;
+          inFlightUrls.add(url);
+          try {
+            const parsed = await fetchSingleFeedViaProxy(url);
             const prev = feedCache.get(url);
-            if (prev && prev.articles.length > 0) {
-              feedCache.set(url, { ...prev, lastFetchFailed: true });
+            const prevArticles = prev?.articles || [];
+
+            if (parsed.length > 0) {
+              const merged = mergeArticles(parsed, prevArticles, MAX_ARTICLES_PER_FEED);
+              const isPartial = prevArticles.length >= 10 && parsed.length <= 2;
+              feedCache.set(url, {
+                ts: Date.now(),
+                articles: merged,
+                ok: !isPartial,
+                lastFetchFailed: false,
+                isPartial
+              });
+              failedNow.delete(url);
+              invalidateArticleCache();
+              scheduleFeedCacheSave();
+              scheduleCurrentTabRender();
             } else {
-              feedCache.set(url, { ts: Date.now(), articles: [], ok: false, lastFetchFailed: true });
+              if (prevArticles.length > 0) {
+                feedCache.set(url, { ...prev, lastFetchFailed: true });
+              } else {
+                feedCache.set(url, { ts: Date.now(), articles: [], ok: false, lastFetchFailed: true, isPartial: false });
+              }
+              failedNow.add(url);
             }
-            failedNow.add(url);
+          } finally {
+            inFlightUrls.delete(url);
           }
         }
       });
@@ -1382,11 +1444,13 @@
       const allKnownUrls = getAllConfiguredUrls();
       let freshCount = 0;
       let staleCount = 0;
+      let partialCount = 0;
       let availCount = 0;
       for (const u of allKnownUrls) {
         const entry = feedCache.get(u);
         if (entry && entry.articles && entry.articles.length > 0) {
           availCount++;
+          if (entry.isPartial) partialCount++;
           if (entry.ok && !entry.lastFetchFailed) freshCount++;
           else staleCount++;
         }
@@ -1394,6 +1458,7 @@
       feedDiagnostics.totalFeeds = allKnownUrls.length;
       feedDiagnostics.freshSuccessCount = freshCount;
       feedDiagnostics.staleFeedCount = staleCount;
+      feedDiagnostics.partialFeedCount = partialCount;
       feedDiagnostics.availableFeedCount = availCount;
       feedDiagnostics.failedUrls = Array.from(failedNow);
     }
@@ -1404,13 +1469,13 @@
       return Array.from(new Set(urls)).filter(u => {
         const entry = feedCache.get(u);
         if (!entry || !entry.articles || entry.articles.length === 0) return true;
-        if (entry.lastFetchFailed) return true;
+        if (entry.lastFetchFailed || entry.isPartial) return true;
         return (now - entry.ts) >= FRESH_TTL_MS;
       });
     }
 
     // ==========================================
-    // 6. ソート＆抽出（分類結果キャッシュ付き）
+    // 6. ソート＆抽出（古い記事の足切り＋引き上げ防止）
     // ==========================================
     function getPriorityTopicKeywords(catId = null) {
       const set = new Set();
@@ -1435,6 +1500,7 @@
       const disliked = appState.dislikedKeywords;
       const priorityKeywords = getPriorityTopicKeywords(catId);
       const now = Date.now();
+      const maxAgeHours = MAX_ARTICLE_AGE_DAYS * 24;
 
       const seenLink = new Set();
       const seenTitle = new Set();
@@ -1442,6 +1508,9 @@
 
       for (const a of articles) {
         if (hidden.has(a.link)) continue;
+
+        const ageHours = Math.max(0, now - a.pubDateMillis) / 3600000;
+        if (ageHours > maxAgeHours) continue;
 
         const lowerTitle = a.title.toLowerCase();
         const lowerSrc = (a.sourceName || "").toLowerCase();
@@ -1471,7 +1540,6 @@
           }
         }
 
-        const ageHours = Math.max(0, now - a.pubDateMillis) / 3600000;
         const isRead = readSet.has(a.link);
         const decay = 1.0 / (1.0 + Math.pow(ageHours / 8.0, 2));
         const effBoost = isRead ? 0 : Math.min(rawBoost, 11) * decay;
@@ -1479,6 +1547,7 @@
 
         scored.push({
           article: a,
+          ageHours,
           score: -ageHours - readPenalty + (effBoost * 1.15) - (penalty * 3.0)
         });
       }
@@ -1495,8 +1564,12 @@
         const last1 = result[result.length - 1]?.sourceName;
         const last2 = result[result.length - 2]?.sourceName;
         if (last1 && last1 === last2 && scored[pickIdx].article.sourceName === last1) {
+          const baseAge = scored[pickIdx].ageHours;
           for (let j = cursor + 1; j < Math.min(cursor + 8, scored.length); j++) {
-            if (!used[j] && scored[j].article.sourceName !== last1) { pickIdx = j; break; }
+            if (!used[j] && scored[j].article.sourceName !== last1 && (scored[j].ageHours - baseAge) <= 24) {
+              pickIdx = j;
+              break;
+            }
           }
         }
         used[pickIdx] = 1;
@@ -1545,7 +1618,7 @@
         for (const entry of feedCache.values()) {
           if (!entry.articles) continue;
           entry.articles.forEach(a => {
-            if (customForCat.some(t => containsKeywordSafely(a.title, t.keyword))) {
+            if (customForCat.some(t => containsKeywordSafely(`${a.title} ${a.desc || ""}`, t.keyword))) {
               uniqueRawLinks.add(a.link);
               collected.push({ ...a, categoryId: catId });
             }
@@ -1617,7 +1690,7 @@
     }
 
     // ==========================================
-    // 7. メイン読み込み・UI制御
+    // 7. テーマ（端末ダークモード連動含む）＆メインUI制御
     // ==========================================
     let currentTabId = getActiveTabs()[0].id;
     let renderedArticles = [];
@@ -1628,15 +1701,36 @@
     let darkTapResetTimer = null;
     let renderThrottleTimer = null;
 
+    const systemDarkMql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+    function getEffectiveTheme() {
+      if (appState.followSystemTheme && systemDarkMql) {
+        return systemDarkMql.matches ? "DARK_ORIGINAL" : "SMARTNEWS_LIGHT";
+      }
+      return appState.theme;
+    }
+
     function getActiveTabs() {
       return [...appState.categories.filter(c => c.isVisible), SETTINGS_TAB];
     }
 
     function applyTheme() {
-      document.body.setAttribute("data-theme", appState.theme);
-      const t = THEME_META[appState.theme] || THEME_META.SMARTNEWS_LIGHT;
+      const effective = getEffectiveTheme();
+      document.body.setAttribute("data-theme", effective);
+      const t = THEME_META[effective] || THEME_META.SMARTNEWS_LIGHT;
       document.getElementById("meta-theme-color").setAttribute("content", t.barBg);
       document.getElementById("meta-status-bar").setAttribute("content", t.statusStyle);
+    }
+
+    if (systemDarkMql) {
+      const onSystemThemeChange = () => {
+        if (!appState.followSystemTheme) return;
+        applyTheme();
+        renderTabs();
+        if (currentTabId === SETTINGS_TAB.id) renderSettings();
+      };
+      if (systemDarkMql.addEventListener) systemDarkMql.addEventListener("change", onSystemThemeChange);
+      else if (systemDarkMql.addListener) systemDarkMql.addListener(onSystemThemeChange);
     }
 
     function showToast(msg) {
@@ -1691,10 +1785,11 @@
       const bar = document.getElementById("tab-bar");
       bar.innerHTML = "";
       let activeColor = "#E53935";
+      const effectiveTheme = getEffectiveTheme();
 
       tabs.forEach(tab => {
         const isActive = tab.id === currentTabId;
-        const bg = (appState.theme === "KINKURU_GREEN" && tab.isSettings) ? "#2E7D32" : tab.color;
+        const bg = (effectiveTheme === "KINKURU_GREEN" && tab.isSettings) ? "#2E7D32" : tab.color;
         if (isActive) activeColor = bg;
 
         const btn = document.createElement("button");
@@ -1715,7 +1810,8 @@
       document.getElementById("tab-accent-line").style.backgroundColor = activeColor;
     }
 
-    function selectTab(tabId) {
+    // skipFetch=true のときは初期ロード時の二重取得を防ぐ
+    function selectTab(tabId, { skipFetch = false } = {}) {
       currentTabId = tabId;
       renderTabs();
       document.getElementById("content-area").scrollTop = 0;
@@ -1728,11 +1824,13 @@
 
       renderNewsList(false);
 
-      const stale = getStaleOrMissingUrls(getUrlsForCategory(tabId), false);
-      if (stale.length > 0 && !isSyncing) {
-        fallbackProxyFetchAll(stale).then(() => {
-          if (currentTabId === tabId) renderNewsList(true);
-        });
+      if (!skipFetch && !isSyncing) {
+        const stale = getStaleOrMissingUrls(getUrlsForCategory(tabId), false);
+        if (stale.length > 0) {
+          fallbackProxyFetchAll(stale).then(() => {
+            if (currentTabId === tabId) renderNewsList(true);
+          });
+        }
       }
     }
 
@@ -2015,7 +2113,7 @@
           saveState();
           overlay.classList.remove("open");
           currentTabId = "builtin_top";
-          selectTab("builtin_top");
+          selectTab("builtin_top", { skipFetch: true });
           syncAllNews(false, false, false);
         };
 
@@ -2035,7 +2133,7 @@
           saveState();
           overlay.classList.remove("open");
           currentTabId = "builtin_top";
-          selectTab("builtin_top");
+          selectTab("builtin_top", { skipFetch: true });
           syncAllNews(false, false, false);
         };
       }
@@ -2044,7 +2142,7 @@
     }
 
     // ==========================================
-    // 9. モーダル（長押しメニュー・設定リセット確認）
+    // 9. モーダル（長押しメニュー・確認ダイアログ各種）
     // ==========================================
     async function copyTextSafely(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2086,13 +2184,40 @@
       document.getElementById("reset-confirm").onclick = () => {
         closeModal();
         const keepTheme = appState.theme;
+        const keepFollowSystem = appState.followSystemTheme;
         appState = createDefaultState();
         appState.theme = keepTheme;
+        appState.followSystemTheme = keepFollowSystem;
         saveState();
         applyTheme();
         renderTabs();
         showToast("設定を初期化しました");
         startOnboardingFlow();
+      };
+    }
+
+    function openConfirmNotificationDialog() {
+      menuModal.classList.add("center");
+      menuSheet.innerHTML = `
+        <div class="modal-title">通知の確認</div>
+        <p class="section-desc" style="font-size:13px;">
+          通知の許可リクエスト、またはテスト通知を送信します。<br>
+          通知してもよろしいですか？
+        </p>
+        <div class="modal-actions">
+          <button class="outline-btn" style="margin:0;width:auto;padding:9px 14px;" id="notif-cancel">キャンセル</button>
+          <button class="primary-btn" id="notif-confirm">通知する</button>
+        </div>
+      `;
+      menuModal.classList.add("open");
+      document.getElementById("notif-cancel").onclick = closeModal;
+      document.getElementById("notif-confirm").onclick = async () => {
+        closeModal();
+        const res = await requestNotificationPermission();
+        if (res === "granted") {
+          await sendLocalUpdateNotification("Smarter News", "通知が有効になりました！");
+        }
+        renderSettings();
       };
     }
 
@@ -2206,7 +2331,7 @@
     }
 
     // ==========================================
-    // 10. カテゴリー長押しドラッグ（グローバルリスナー1回登録で蓄積防止）
+    // 10. カテゴリー長押しドラッグ（グローバルリスナー1回登録）
     // ==========================================
     let dragState = { listEl: null, row: null, timer: null, startY: 0 };
 
@@ -2301,8 +2426,9 @@
     // ==========================================
     function renderSettings() {
       const root = document.getElementById("view-root");
-      const isDarkOn = appState.theme === "DARK_ORIGINAL" || appState.theme === "KINKURU_GREEN";
-      const isKinkuru = appState.theme === "KINKURU_GREEN";
+      const effectiveTheme = getEffectiveTheme();
+      const isDarkOn = effectiveTheme === "DARK_ORIGINAL" || effectiveTheme === "KINKURU_GREEN";
+      const isKinkuru = effectiveTheme === "KINKURU_GREEN";
 
       const notifStatus = !("Notification" in window)
         ? "未対応（iPhoneはホーム画面に追加して開くと有効）"
@@ -2366,17 +2492,24 @@
 
       const diagText = [
         `取得元：${feedDiagnostics.source}`,
-        `新規成功：${feedDiagnostics.freshSuccessCount} ／ 前回再利用：${feedDiagnostics.staleFeedCount} ／ 利用可能：${feedDiagnostics.availableFeedCount} / ${feedDiagnostics.totalFeeds}`,
-        `取得失敗：${feedDiagnostics.failedUrls.length}件`,
+        `新規成功：${feedDiagnostics.freshSuccessCount} ／ 前回再利用：${feedDiagnostics.staleFeedCount} ／ 部分取得：${feedDiagnostics.partialFeedCount}`,
+        `利用可能：${feedDiagnostics.availableFeedCount} / ${feedDiagnostics.totalFeeds}（失敗：${feedDiagnostics.failedUrls.length}件）`,
         `最終更新：${lastStaticUpdatedAt ? formatTimeAgo(lastStaticUpdatedAt) : "未更新"}`,
         `直前タブの記事数：重複除外前ユニーク ${feedDiagnostics.lastTabUniqueRawCount}件 → 表示 ${feedDiagnostics.lastTabShownCount}件`
       ].join("<br>");
 
       root.innerHTML = `
         <div class="settings-container">
-          <!-- 1. テーマカラー設定（一番上・名前のみ） -->
+          <!-- 1. テーマカラー設定 -->
           <div class="settings-section">
             <h2 class="section-title">テーマカラー設定</h2>
+            <div class="setting-toggle-card">
+              <div style="font-size:15px;font-weight:700;">端末のダークモード連動</div>
+              <label class="switch">
+                <input type="checkbox" id="system-theme-toggle" ${appState.followSystemTheme ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </div>
             <div class="setting-toggle-card">
               <div style="font-size:15px;font-weight:700;">ダークモード${isKinkuru ? " 🐊" : ""}</div>
               <label class="switch">
@@ -2389,6 +2522,16 @@
           <!-- 2. カテゴリー設定 -->
           <div class="settings-section">
             <h2 class="section-title">カテゴリー設定</h2>
+            <div class="setting-toggle-card" style="margin-bottom:12px;">
+              <div>
+                <div style="font-size:14px;font-weight:700;">タブの端でループスワイプ</div>
+                <div style="font-size:11px;color:var(--text-secondary);">トップから右スワイプで設定タブへ移動します</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="loop-swipe-toggle" ${appState.loopSwipeEnabled ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </div>
             <p class="section-desc">行を長押ししたまま上下にドラッグして順番を一気に入れ替えられます。</p>
             <div class="cat-list" id="draggable-cat-list">
               ${catRowsHtml}
@@ -2406,7 +2549,7 @@
             </div>
           </div>
 
-          <!-- 4. 詳細設定 -->
+          <!-- 4. 詳細設定（プロフィール・通知設定を内包） -->
           <div class="settings-section">
             <button type="button" class="accordion-header" id="advanced-toggle-btn">
               <span>詳細設定</span>
@@ -2452,24 +2595,34 @@
                 <h3 class="sub-block-title">ニュース取得状況（診断）</h3>
                 <p class="section-desc" style="margin:0;">${diagText}</p>
               </div>
-            </div>
-          </div>
 
-          <!-- 5. プロフィール・通知設定（一番下） -->
-          <div class="settings-section">
-            <h2 class="section-title">プロフィール・通知設定</h2>
-            <p class="section-desc">${profileSummary}<br>通知状態：${notifStatus}</p>
-            <button class="outline-btn" id="req-notif-btn">通知許可をリクエスト／テスト通知</button>
-            <button class="danger-outline-btn" id="settings-reset-btn">設定リセット</button>
+              <div class="sub-block-divider">
+                <h3 class="sub-block-title">プロフィール・通知設定</h3>
+                <p class="section-desc">${profileSummary}<br>通知状態：${notifStatus}</p>
+                <button class="outline-btn" id="req-notif-btn">通知許可をリクエスト／テスト通知</button>
+                <button class="danger-outline-btn" id="settings-reset-btn">設定リセット</button>
+              </div>
+            </div>
           </div>
         </div>
       `;
 
-      // ダークモードON/OFF（10回押しでキンクルグリーン解放）
+      // 端末のダークモード連動 ON/OFF
+      document.getElementById("system-theme-toggle").onchange = (e) => {
+        appState.followSystemTheme = e.target.checked;
+        saveState();
+        applyTheme();
+        renderTabs();
+        renderSettings();
+      };
+
+      // ダークモード手動 ON/OFF（手動操作時は端末連動をオフ／10回押しでキンクルグリーン解放）
       document.getElementById("dark-mode-toggle").onchange = (e) => {
         darkTapCount++;
         clearTimeout(darkTapResetTimer);
         darkTapResetTimer = setTimeout(() => { darkTapCount = 0; }, 8000);
+
+        appState.followSystemTheme = false;
 
         if (darkTapCount >= 10) {
           darkTapCount = 0;
@@ -2480,6 +2633,12 @@
         }
         appState.theme = e.target.checked ? "DARK_ORIGINAL" : "SMARTNEWS_LIGHT";
         saveState(); applyTheme(); renderTabs(); renderSettings();
+      };
+
+      // タブ端ループスワイプ ON/OFF
+      document.getElementById("loop-swipe-toggle").onchange = (e) => {
+        appState.loopSwipeEnabled = e.target.checked;
+        saveState();
       };
 
       // カテゴリー長押しドラッグ
@@ -2562,17 +2721,13 @@
         appState.hiddenLinks = []; saveState(); renderSettings(); showToast("非表示にした記事を復元しました");
       });
 
-      // プロフィール・通知設定
-      document.getElementById("req-notif-btn").onclick = async () => {
-        const res = await requestNotificationPermission();
-        if (res === "granted") await sendLocalUpdateNotification("Smarter News", "通知が有効になりました！");
-        renderSettings();
-      };
+      // プロフィール・通知設定（詳細設定内・どちらも確認モーダルを挟む）
+      document.getElementById("req-notif-btn").onclick = () => openConfirmNotificationDialog();
       document.getElementById("settings-reset-btn").onclick = () => openConfirmResetDialog();
     }
 
     // ==========================================
-    // 12. 横スワイプ周回＆下に引っ張って更新
+    // 12. 横スワイプ＆下に引っ張って更新
     // ==========================================
     const contentArea = document.getElementById("content-area");
     const ptrIndicator = document.getElementById("ptr-indicator");
@@ -2618,7 +2773,22 @@
       if (Math.abs(dx) > 65 && Math.abs(dx) > dy * 1.6) {
         const tabs = getActiveTabs();
         const curIdx = tabs.findIndex(t => t.id === currentTabId);
-        const nextIdx = dx < 0 ? (curIdx + 1) % tabs.length : (curIdx - 1 + tabs.length) % tabs.length;
+        let nextIdx;
+        if (dx < 0) {
+          if (curIdx === tabs.length - 1) {
+            if (!appState.loopSwipeEnabled) return;
+            nextIdx = 0;
+          } else {
+            nextIdx = curIdx + 1;
+          }
+        } else {
+          if (curIdx === 0) {
+            if (!appState.loopSwipeEnabled) return;
+            nextIdx = tabs.length - 1;
+          } else {
+            nextIdx = curIdx - 1;
+          }
+        }
         selectTab(tabs[nextIdx].id);
       }
     }, { passive: true });
@@ -2636,7 +2806,8 @@
     if (!appState.onboardingDone) {
       startOnboardingFlow();
     } else {
-      selectTab(currentTabId);
+      // 初期化時は二重取得を防ぐため skipFetch: true にし、syncAllNews に一本化
+      selectTab(currentTabId, { skipFetch: true });
       syncAllNews(false, false, false);
     }
 
