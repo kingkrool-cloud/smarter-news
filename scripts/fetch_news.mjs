@@ -1,6 +1,15 @@
 import fs from "node:fs";
 
 const FEED_URLS = [
+  // Yahoo!ニュース カテゴリ別RSS（記事数が多く更新頻度が高い）
+  "https://news.yahoo.co.jp/rss/categories/domestic.xml",
+  "https://news.yahoo.co.jp/rss/categories/world.xml",
+  "https://news.yahoo.co.jp/rss/categories/business.xml",
+  "https://news.yahoo.co.jp/rss/categories/entertainment.xml",
+  "https://news.yahoo.co.jp/rss/categories/sports.xml",
+  "https://news.yahoo.co.jp/rss/categories/it.xml",
+  "https://news.yahoo.co.jp/rss/categories/science.xml",
+  // Yahoo!ニュース トピックスRSS
   "https://news.yahoo.co.jp/rss/topics/top-picks.xml",
   "https://news.yahoo.co.jp/rss/topics/domestic.xml",
   "https://news.yahoo.co.jp/rss/topics/world.xml",
@@ -9,9 +18,18 @@ const FEED_URLS = [
   "https://news.yahoo.co.jp/rss/topics/sports.xml",
   "https://news.yahoo.co.jp/rss/topics/it.xml",
   "https://news.yahoo.co.jp/rss/topics/science.xml",
+  // 政治・総合の無料高頻度ソース
+  "https://assets.wor.jp/rss/rdf/sankei/politics.rdf",
+  "https://www.fnn.jp/list/feed/rss",
+  "https://assets.wor.jp/rss/rdf/ynnews/news.rdf",
+  // livedoor ニュース
   "https://news.livedoor.com/topics/rss/top.xml",
   "https://news.livedoor.com/topics/rss/dom.xml",
+  "https://news.livedoor.com/topics/rss/int.xml",
+  "https://news.livedoor.com/topics/rss/eco.xml",
+  "https://news.livedoor.com/topics/rss/ent.xml",
   "https://news.livedoor.com/topics/rss/spo.xml",
+  // IT・経済・総合専門メディア
   "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",
   "https://rss.itmedia.co.jp/rss/2.0/business.xml",
   "https://rss.itmedia.co.jp/rss/2.0/aiplus.xml",
@@ -53,13 +71,16 @@ const FEED_URLS = [
   "https://natalie.mu/eiga/feed/news",
   "https://natalie.mu/music/feed/news",
   "https://response.jp/rss/index.rdf",
-  // 政治・AIカテゴリの記事不足を防ぐための専門検索RSS（サーバー側から安定取得）
+  // 補助：Googleニュース検索RSS（政治・AI）
   "https://news.google.com/rss/search?q=%E6%94%BF%E6%B2%BB+OR+%E5%9B%BD%E4%BC%9A+OR+%E5%86%85%E9%96%A3+OR+%E9%81%B8%E6%8C%99&hl=ja&gl=JP&ceid=JP:ja",
   "https://news.google.com/rss/search?q=%E7%94%9F%E6%88%90AI+OR+ChatGPT+OR+Gemini+OR+Claude&hl=ja&gl=JP&ceid=JP:ja"
 ];
 
 function getSourceLabel(url) {
   const map = [
+    ["assets.wor.jp/rss/rdf/sankei", "産経ニュース"],
+    ["assets.wor.jp/rss/rdf/ynnews", "47NEWS"],
+    ["www.fnn.jp", "FNNプライムオンライン"],
     ["news.google.com", "Googleニュース"],
     ["bbci.co.uk", "BBC News 日本語"], ["cnn.co.jp", "CNN.co.jp"], ["j-cast.com", "J-CASTニュース"],
     ["netlab.xml", "ねとらぼ"], ["game.watch.impress", "GAME Watch"], ["automaton-media", "AUTOMATON"],
@@ -152,7 +173,7 @@ function parseRssXml(xml, feedUrl) {
   const fallbackSource = getSourceLabel(feedUrl);
   const articles = [];
 
-  for (const block of blocks.slice(0, 25)) {
+  for (const block of blocks.slice(0, 40)) {
     const rawTitle = extractTag(block, "title");
     if (!rawTitle || rawTitle.includes("[PR]") || rawTitle.includes("【PR】") || rawTitle.startsWith("PR:")) continue;
 
@@ -200,7 +221,7 @@ async function fetchOneWithRetry(url, retries = 1) {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(9000),
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; SmarterNewsBot/1.1)",
+          "User-Agent": "Mozilla/5.0 (compatible; SmarterNewsBot/1.2)",
           "Accept": "application/rss+xml, application/xml, text/xml, */*"
         }
       });
